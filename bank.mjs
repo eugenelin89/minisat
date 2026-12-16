@@ -6,7 +6,7 @@ import { markdownBank } from './markdown-bank.mjs'
 
 const sections = ['rw', 'math']
 const split = questions => sections.map(part => questions.filter(q => q.part === part))
-const forStudent = ({ id, part, key, paper }) => ({ id, part, numeric: !/^[A-D]$/.test(key), paper })
+export const forStudent = ({ id, part, key, paper }) => ({ id, part, numeric: !/^[A-D]$/.test(key), paper })
 
 // Existing installations can keep their original 30-test plan in the private
 // data directory. A fresh installation uses only the batches published there.

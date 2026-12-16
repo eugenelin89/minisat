@@ -2,7 +2,7 @@
 import {useState,useEffect,useRef,useMemo} from 'react'
 import {MountainSnow,BookOpen,Clock3,LayoutGrid,History,Files,Play,Bookmark,Check,Timer,LockKeyhole,ChevronLeft,ChevronRight,LogOut,ChartNoAxesColumn,UserRound,ShieldCheck,UploadCloud,RefreshCw} from 'lucide-react'
 import Admin from './admin'
-import Account,{auth,takeLink,ChangePassword} from './account'
+import Account,{auth,takeLink,AccountSettings} from './account'
 import Paper,{createLibrary} from './paper'
 
 const seq=d=>String(d+1).padStart(2,'0')
@@ -134,10 +134,10 @@ export default function Practice(){
   if(error)return <main><section role="alert"><h3>Couldn’t verify your account</h3><p>Check your connection to reopen your practice plan.</p><button onClick={verify} className="primary">Try again</button></section></main>
   if(account===undefined)return <main><p role="status">Opening Mini SAT…</p></main>
   if(!account)return <Welcome form={form} change={change} complete={complete}/>
-  return <Student key={account.scope+String(account.admin)} account={account} leave={leave} lock={lock}/>
+  return <Student key={account.scope+String(account.admin)} account={account} leave={leave} lock={lock} updateAccount={complete}/>
 }
 
-function Student({account,leave,lock}){
+function Student({account,leave,lock,updateAccount}){
   const [page,P]=useState('Practice'),[history,H]=useState([]),[days,plan]=useState(null)
   const [bank,setBank]=useState(null)
   function acceptBank({days,version,rw,math,waiting}){plan(days);setBank({days,version,rw,math,waiting})}
@@ -242,7 +242,7 @@ function Student({account,leave,lock}){
   const disabled=busy||conflict.current
   const head=<header><div>{brand}
     {page!=='Session'&&<nav>{buttons.map((s,i)=><button key={s} aria-current={s===page?'page':undefined} className={s===page?'active':''} onClick={()=>go(s)}>{[<LayoutGrid key="p"/>,<Files key="f"/>,<History key="h"/>,<ShieldCheck key="a"/>][i]}{s}</button>)}</nav>}
-    <div className="profile"><ChangePassword account={account} lock={lock}/>
+    <div className="profile"><AccountSettings account={account} lock={lock} updateAccount={updateAccount}/>
     <button onClick={leave} className="logout"><LogOut/>Sign out</button></div>
     </div></header>
   return <div className="student">{head}<main>

@@ -7,10 +7,28 @@ function present(row,bank){
   const info={id:row.id,day:row.day,start:row.started,revision:row.revision}
   return row.ended===null?{...info,...state}:{...info,end:row.ended,results:grade(row.day,state,bank)}
 }
-export function practice(db,student,bank,body){
+export function expireDraft(db,student){
   const now=Date.now()
   db.prepare('UPDATE practice_sessions SET ended=started+?,revision=revision+1 WHERE student=? AND ended IS NULL AND started<=?')
     .run(duration,student,now-duration)
+  return now
+}
+export function getAttempt(db,student,bank,id){
+  const row=db.prepare('SELECT * FROM practice_sessions WHERE student=? AND id=?').get(student,id)
+  if(!row)fail(404,'Attempt unavailable.')
+  return present(row,bank)
+}
+export function attemptPage(db,student,bank,status,limit,offset){
+  const now=expireDraft(db,student)
+  const filter=status==='submitted'?' AND ended IS NOT NULL':status==='in_progress'?' AND ended IS NULL':''
+  const source=' FROM practice_sessions WHERE student=?'+filter
+  const total=db.prepare('SELECT count(*) AS n'+source).get(student).n
+  const rows=db.prepare('SELECT *'+source+' ORDER BY started DESC,rowid DESC LIMIT ? OFFSET ?')
+    .all(student,limit,offset)
+  return {now,total,records:rows.map(row=>present(row,bank))}
+}
+export function practice(db,student,bank,body){
+  const now=expireDraft(db,student)
   if(!body){
     const records=db.prepare('SELECT * FROM practice_sessions WHERE student=? ORDER BY started DESC,rowid DESC').all(student)
     const history=[]

@@ -1,5 +1,7 @@
 # Mini SAT
 
+**[Try the reference implementation](https://asymmetri.co/minisat)** · [Student REST API](docs/student-api.md) · [OpenAPI specification](docs/openapi.yaml)
+
 Host a shared bank of SAT Hard practice questions for your students. Each 30-minute test has eight Reading and Writing questions and eight Math questions. Students can resume a timed test, review explanations after submission, and see their own history. The administrator can publish questions and see usernames, progress and scores.
 
 **A new installation starts empty.** Bring your own Markdown files. This repository contains no question bank, answer files, student records, passwords or PDFs. Only upload material you have permission to share with every student who can register. Anyone who can reach the site can create a student account.
@@ -23,7 +25,7 @@ npm start
 ```
 
 1. Open the **one-time setup link** printed by `init` after the server starts. It expires in 30 minutes. If it expires before activation, run the same command again in a second terminal.
-2. Choose a username of 3–32 letters, digits, periods, hyphens or underscores. Choose a password of 12–128 characters. This activates the sole admin account. The public **Create an account** button always creates a student.
+2. Choose a username of 3–32 letters, digits, periods, hyphens or underscores. Enter a password of 12–128 characters twice. This activates the sole admin account. The public **Create an account** button always creates a student.
 3. Visit [the local site](http://127.0.0.1:5187/minisat) for subsequent visits. Use that exact host so the browser origin matches. You should see zero questions and the **Upload questions** action.
 
 Run commands from the project root. Local mode listens only on `127.0.0.1`. To change the defaults, export `PORT` and/or `MINISAT_DATA` **before** running both the admin command and the server. Local data defaults to `./local-data/`. Keep that directory when restarting. The automated tests run in isolated temporary directories with generated metadata.
@@ -87,8 +89,10 @@ There is no fixed question count limit. The browser processes the selection in m
 
 ## Accounts and recovery
 
-- **Change a known password** using **Change password** next to **Sign out**. Supply the current password and enter the new one twice. This keeps the current browser signed in, signs out other sessions and cancels pending reset links.
-- **Student forgot a password**. Verify the student's identity, then expand their row under **Admin → Students**. Choose **Reset password → Create private link**. Share it privately with that student. They enter their existing username and a new password.
+- **Register** with a username and matching passwords. Save the recovery code and username privately. Existing students can choose **Account → Get a recovery code** and enter their current password. A new code replaces the old one and cancels pending reset links.
+- **Recover access** through **Sign in → Forgot your password?** Enter your username, saved code and new password twice. Save the replacement code. Each code works once and stays valid until used or replaced.
+- **Change a username or password** under **Account**. Enter your current password and confirm a new password twice when changing it. Your scores stay with you. Save the new code. Other sessions, older codes and pending links stop working. A former username becomes available after a rename. Admins use **Change password** next to **Sign out**.
+- **Student lost the recovery code and password**. Verify the student's identity, then expand their row under **Admin → Students**. Choose **Reset password → Create private link**. Share it privately with that student. They enter their existing username and a new password twice.
 - **Admin forgot a password**. In a private terminal with access to the installation, run `node ops/admin.mjs recover` for local mode. For the Linux service below use the production command shown under **Operate the service**. The command prints the existing username and a private reset link. Open the link, enter that username and choose a new password. The `check` command verifies availability without issuing a link.
 
 Links expire after 30 minutes and work once. A new link replaces the previous one for the same account. Issuing a recovery link leaves the current password in place until the link is redeemed. Keep the entire link private, including the part after `#`. Recovery requires server access if you are the admin.
@@ -107,8 +111,9 @@ sudo useradd --system --user-group --home-dir /var/lib/minisat --no-create-home 
 sudo install -d -o root -g minisat -m 0750 /opt/minisat /opt/minisat/current
 sudo install -d -o minisat -g minisat -m 0700 /var/lib/minisat
 app=/opt/minisat/current
-sudo install -d "$app/app" "$app/ops"
-sudo cp server.mjs settings.mjs auth.mjs bank.mjs markdown-bank.mjs practice.mjs database.mjs package.json "$app/"
+sudo install -d "$app/app" "$app/ops" "$app/docs"
+sudo cp server.mjs student-api.mjs settings.mjs auth.mjs bank.mjs markdown-bank.mjs practice.mjs database.mjs package.json "$app/"
+sudo cp docs/openapi.yaml "$app/docs/"
 sudo cp app/metadata.js app/markdown.js "$app/app/"
 sudo cp ops/admin.mjs "$app/ops/"
 sudo cp -R dist "$app/"
@@ -132,6 +137,8 @@ sudo -u minisat /usr/bin/node /opt/minisat/current/ops/admin.mjs init --producti
 Open the printed HTTPS link privately and activate your admin account. Sign in, import your own Markdown files, and test the student view with a separate browser profile. Share only the public URL ending in `/minisat` with students.
 
 ### Operate the service
+
+When upgrading, also apply the mobile token forwarding rule in [the Nginx example](ops/nginx.conf.example). Rebuild the web client and update the server files and OpenAPI document together. The service creates the recovery-code table on startup. Keep the same private data directory. Use your own base URL for native clients. The reference site is a separate live installation.
 
 ```sh
 # Read-only check for an activated admin

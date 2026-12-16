@@ -7,6 +7,7 @@ import {createAuth,profile,fail} from './auth.mjs'
 import {createBank} from './bank.mjs'
 import {practice,roster} from './practice.mjs'
 import {settings} from './settings.mjs'
+import {createStudentApi} from './student-api.mjs'
 
 const root=fileURLToPath(new URL('./dist/',import.meta.url))
 const base='/minisat',api=base+'/api'
@@ -16,7 +17,7 @@ function serve(req,res,path){
   if(!path)miss()
   const info=statSync(path,{throwIfNoEntry:false})
   if(!info?.isFile())miss()
-  res.setHeader('Content-Type',types[extname(path)]||'application/octet-stream')
+  res.setHeader('Content-Type',extname(path)==='.yaml'?'application/yaml':types[extname(path)]||'application/octet-stream')
   res.setHeader('Content-Length',info.size)
   if(req.method==='HEAD')return res.end()
   const stream=createReadStream(path)
@@ -29,7 +30,7 @@ function json(res,value,status=200){
   res.end(JSON.stringify(value))
 }
 async function read(req,max,pdf=false){
-  const type=req.headers['content-type']?.split(';')[0]
+  const type=req.headers['content-type']?.split(';')[0].trim().toLowerCase()
   if(type!==(pdf?'application/pdf':'application/json'))fail(415,'Unsupported data type.')
   if(Number(req.headers['content-length'])>max)fail(413,'File too large.')
   const chunks=[]
@@ -50,6 +51,7 @@ async function read(req,max,pdf=false){
 export function createService({dataDir,origin,secure=true}){
   const db=openDatabase(dataDir)
   const auth=createAuth(db,secure),bank=createBank(db,join(dataDir,'files'))
+  const studentApi=createStudentApi({db,auth:auth.mobile,bank,origin,read,json,serve})
   let uploading=false
   async function route(req,res){
     const url=new URL(req.url,origin),path=url.pathname,method=req.method
@@ -63,6 +65,7 @@ export function createService({dataDir,origin,secure=true}){
       return serve(req,res,join(root,'static',key))
     }
     if(path!==api&&!path.startsWith(api+'/'))miss()
+    if(path===api+'/v1'||path.startsWith(api+'/v1/'))return studentApi(req,res,url)
     if(!get&&req.headers.origin!==origin)fail(403,'Origin mismatch.')
     if(req.headers['sec-fetch-site']==='cross-site')fail(403,'Sign in on Mini SAT.')
     const endpoint=path.slice(api.length)
@@ -83,6 +86,8 @@ export function createService({dataDir,origin,secure=true}){
     if(endpoint==='/bank'&&get)return serve(req,res,bank.locate(url.searchParams.get('file')))
     if(endpoint==='/markdown'&&get)return json(res,bank.markdown(url.searchParams.get('item'),url.searchParams.get('attempt'),user.id))
     if(endpoint==='/password'&&method==='POST')return json(res,await auth.change(req,res,user,await checked()))
+    if((endpoint==='/username'||endpoint==='/recovery')&&method==='POST')
+      return json(res,await auth.change(req,res,user,await checked(),false,endpoint.slice(1)))
     if(!user.admin)fail(403,'Administrator access required.')
     if(endpoint==='/markdown'&&method==='POST')return json(res,bank.publishMarkdown((await checked(13*1024*1024)).items))
     if(endpoint==='/reset'&&method==='POST')return json(res,auth.reset((await checked()).code))

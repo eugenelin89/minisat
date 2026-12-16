@@ -15,6 +15,10 @@ export function openDatabase(dataDir){
       password TEXT, setup TEXT UNIQUE, setup_expires INTEGER
     );
     CREATE UNIQUE INDEX IF NOT EXISTS single_owner ON users(admin) WHERE admin=1;
+    CREATE TABLE IF NOT EXISTS recovery_codes (
+      user TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      digest TEXT UNIQUE NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS logins (
       digest TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
     );

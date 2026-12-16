@@ -18,7 +18,7 @@ test('admin setup and recovery are private, replaceable, expiring and single-use
   const auth=createAuth(db,true)
   const req={headers:{},socket:{}}
   const res={setHeader(name,value){req.headers.cookie=value.split(';')[0]}}
-  const activate=(token,password=secret(),username='admin')=>auth.handle(req,res,{action:'activate',username,password,token})
+  const activate=(token,password=secret(),username='admin')=>auth.handle(req,res,{action:'activate',username,password,confirmPassword:password,token})
   const issue=(token,now)=>prepareAdminLink(db,'recover',hash(token),now)
   assert.throws(()=>issue(secret()),/setup/)
   const obsolete=secret(),setup=secret()
@@ -52,6 +52,7 @@ test('admin setup and recovery are private, replaceable, expiring and single-use
   assert.deepEqual((await login(next)).account,account)
   const unused=secret()
   issue(unused)
-  await auth.change(req,res,auth.current(req),{currentPassword:next,newPassword:secret()})
+  const newPassword=secret()
+  await auth.change(req,res,auth.current(req),{currentPassword:next,newPassword,confirmPassword:newPassword})
   await assert.rejects(activate(unused),{status:400})
 })

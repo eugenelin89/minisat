@@ -38,14 +38,15 @@ async function fixture(t, { withQuestions = false } = {}) {
     const method = options.method || (body === undefined ? 'GET' : 'POST')
     const headers = {}
     if (actor.cookie) headers.cookie = actor.cookie
+    if (actor.accessToken) headers.authorization = 'Bearer ' + actor.accessToken
     if (actor.scope) headers['x-practice-scope'] = actor.scope
     if (method !== 'GET') {
-      headers.origin = options.origin ?? origin
-      headers['content-type'] = method === 'PUT' ? 'application/pdf' : 'application/json'
+      if(options.origin!==null)headers.origin = options.origin ?? origin
+      headers['content-type'] = Buffer.isBuffer(body) ? 'application/pdf' : 'application/json'
     }
     return fetch(base + path, {
       method, headers, redirect: 'error',
-      body: method === 'PUT' ? body : JSON.stringify(body)
+      body: Buffer.isBuffer(body) ? body : JSON.stringify(body)
     })
   }
   async function api(...args) {
@@ -60,7 +61,7 @@ async function fixture(t, { withQuestions = false } = {}) {
       'Expected rejection by the application, received ' + response.status)
   }
   async function auth(username, password, action = 'register', token) {
-    const r = await request('/auth', {}, { action, username, password, token })
+    const r = await request('/auth', {}, { action, username, password, confirmPassword:password, token })
     assert.ok(r.ok, action + ' returned ' + r.status)
     const header = r.headers.get('set-cookie')
     assert.match(header, /;\s*HttpOnly\b/i)
@@ -70,7 +71,17 @@ async function fixture(t, { withQuestions = false } = {}) {
     assert.deepEqual((await api('/session', actor)).account, account)
     return actor
   }
-  return { db, seed, request, api, denied, auth }
+  async function mobile(method,path,actor={},body,expected=200){
+    const r=await request('/v1'+path,actor,body,{method,origin:null})
+    assert.equal(r.status,expected,method+' '+path.split('?')[0])
+    assert.equal(r.headers.get('set-cookie'),null)
+    assert.match(r.headers.get('cache-control'),/no-store/)
+    if(expected===204)return
+    const result=await r.json()
+    if(expected>=400)assert.ok(result.message&&result.code)
+    return result
+  }
+  return { db, seed, request, api, denied, auth, mobile }
 }
 
 test('a new install has no practice tests until an admin publishes questions', async t => {
@@ -94,6 +105,7 @@ test('public registration cannot grant admin access or claim a pending account',
   assert.equal((await api('/session')).account, null)
   for (const path of ['', '/admin', '/bank?file=' + key()]) await denied(path)
   const credentials = { action: 'register', username: 'alex', password: key() }
+  credentials.confirmPassword = credentials.password
   await denied('/auth', {}, credentials, { origin: 'https://other.invalid' })
   await denied('/auth', {}, { ...credentials, password: 'short' })
   await denied('/auth', {}, { ...credentials, action: 'activate', token: expired })
@@ -214,6 +226,7 @@ test('password changes require the correct session, scope, origin and password',
   const currentPassword = key()
   const student = await auth('jules', currentPassword)
   const body = { currentPassword, newPassword: key() }
+  body.confirmPassword = body.newPassword
   await denied('/password', { scope: student.scope }, body)
   await denied('/password', { cookie: student.cookie }, body)
   await denied('/password', { ...student, scope: key() }, body)
@@ -229,7 +242,7 @@ test('unchanged, short and overlong passwords leave the credential intact', asyn
   const currentPassword = key()
   const student = await auth('casey', currentPassword)
   for (const newPassword of [currentPassword, key().slice(0, 11), key() + key() + 'a']) {
-    await denied('/password', student, { currentPassword, newPassword })
+    await denied('/password', student, { currentPassword, newPassword, confirmPassword:newPassword })
   }
   assert.equal((await auth('casey', currentPassword, 'login')).scope, student.scope)
 })
@@ -269,7 +282,7 @@ for (const admin of [false, true]) {
       pending = (await api('/reset', owner, { code })).token
       assert.match(pending, /^[a-f0-9]{64}$/)
     }
-    const changed = await request('/password', first, { currentPassword, newPassword })
+    const changed = await request('/password', first, { currentPassword, newPassword, confirmPassword:newPassword })
     assert.equal(changed.status, 200)
     const header = changed.headers.get('set-cookie')
     assert.match(header, /;\s*HttpOnly\b/i)
@@ -308,4 +321,152 @@ test('only an authenticated admin can import Markdown and students get prompts w
   const {paper}=plan.waiting[0]
   assert.deepEqual(await api('/markdown?item='+paper.markdown,student),{prompt:items[0].prompt})
   await denied('/markdown?item='+paper.markdown+'&attempt=unknown',student)
+})
+
+const signup = (username,password=key())=>({username,password,confirmPassword:password})
+const registration=(mobile,name)=>mobile('POST','/accounts',{},signup(name),201)
+const draftBody=({index,answers,flags,revision})=>({index,answers,flags,revision})
+
+test('v1 is bearer-only, accepts native requests and keeps administration on web',async t=>{
+  const {request,mobile,auth,seed,db}=await fixture(t)
+  assert.equal((await mobile('GET','/')).version,'v1')
+  const spec=await request('/v1/openapi.yaml')
+  assert.match(await spec.text(),/openapi: 3\.0\.3/)
+  const body=signup('mobile')
+  await mobile('POST','/accounts',{}, {...body,confirmPassword:key()},400)
+  await mobile('POST','/accounts',{}, {...body,admin:true},400)
+  assert.equal((await request('/v1/accounts',{},body,{origin:'https://other.invalid'})).status,403)
+  const a=await mobile('POST','/accounts',{},body,201)
+  assert.equal(a.tokenType,'Bearer')
+  assert.equal((await mobile('GET','/sessions/current',a)).expiresAt,a.expiresAt)
+  const web=await auth(body.username,body.password,'login')
+  await mobile('GET','/me',web,undefined,401)
+  await mobile('GET','/me',{accessToken:'ms1_'+web.cookie.split('=')[1]},undefined,401)
+  assert.equal((await request('',{scope:web.scope,cookie:'MiniSATDev='+a.accessToken.slice(4)})).status,401)
+  await mobile('GET','/admin',a,undefined,404)
+  await mobile('POST','/tests',a,{},405)
+  await mobile('GET','/attempts?student=someone',a,undefined,400)
+  const token=seed('owner',1),admin=signup('qaowner')
+  await mobile('POST','/password-resets',{}, {...admin,token},400)
+  await auth(admin.username,admin.password,'activate',token)
+  await mobile('POST','/sessions',{}, {username:admin.username,password:admin.password},403)
+  await mobile('DELETE','/sessions/current',a,undefined,204)
+  await mobile('GET','/me',a,undefined,401)
+  const b=await mobile('POST','/sessions',{}, {username:body.username,password:body.password},201)
+  db.prepare('UPDATE logins SET expires=0').run()
+  await mobile('GET','/me',b,undefined,401)
+})
+
+test('v1 and web share practice state, conflicts, grades, private explanations and timeout rules',async t=>{
+  const {mobile,auth,api,seed,db}=await fixture(t)
+  const owner=await auth('qaowner',key(),'activate',seed('owner',1))
+  const items=Array.from({length:34},(_,i)=>({part:i<17?'rw':'math',prompt:'Placeholder '+i,key:i<17?'A':'1/2',explanation:'Rationale '+i}))
+  await api('/markdown',owner,{items})
+  const body=signup('learner')
+  const student=await mobile('POST','/accounts',{},body,201)
+  const web=await auth(body.username,body.password,'login')
+  const other=await registration(mobile,'someone')
+  assert.equal((await mobile('GET','/me',student)).nextTestId,1)
+  assert.equal((await mobile('GET','/tests',student)).waiting,2)
+  const plan=await mobile('GET','/tests/1',student)
+  assert.equal(plan.questions.length,16)
+  const w=await mobile('GET','/questions?waiting=true&section=math&limit=1',student)
+  assert.equal(w.total,1)
+  assert.equal((await mobile('GET','/questions?offset=32&limit=3',student)).questions.length,2)
+  await mobile('GET','/questions?limit=0',student,undefined,400)
+  const q=plan.questions[0].id
+  const prompt=await mobile('GET','/questions/'+q,student)
+  assert.deepEqual(Object.keys(prompt).sort(),['format','id','prompt','responseType','section'])
+  assert.equal(prompt.prompt,items[0].prompt)
+  await mobile('POST','/attempts',student,{testId:1,student:'other'},400)
+  const a=await mobile('POST','/attempts',student,{testId:1},201)
+  assert.equal(a.deadline-a.startedAt,1800000)
+  assert.ok(!a.results)
+  const path='/attempts/'+a.id
+  const explain=path+'/explanations/'
+  await mobile('POST','/attempts',student,{testId:2},409)
+  await mobile('GET',explain+q,student,undefined,403)
+  await mobile('GET',path,other,undefined,404)
+  const state=draftBody(a)
+  state.answers[0]='A';state.answers[8]='.5';state.flags[3]=true;state.index=8
+  await mobile('PUT',path+'/draft',student,{...state,index:16},400)
+  const updated=await mobile('PUT',path+'/draft',student,state)
+  assert.equal(updated.revision,1)
+  const {draft}=await api('',web)
+  assert.deepEqual(draft.answers,state.answers)
+  assert.equal(draft.i,8)
+  await api('',web,{...draft,action:'save',i:7})
+  await mobile('PUT',path+'/submission',student,draftBody(updated),409)
+  const resumed=await mobile('GET',path,student)
+  assert.equal(resumed.index,7)
+  await mobile('PUT',path+'/submission',other,draftBody(resumed),404)
+  const result=await mobile('PUT',path+'/submission',student,draftBody(resumed))
+  assert.deepEqual(result.score,{rw:1,math:1,total:2,accuracy:13})
+  assert.deepEqual(result.results[8].acceptedAnswers,['1/2'])
+  assert.equal(result.results[3].flagged,true)
+  assert.equal((await mobile('PUT',path+'/submission',student,state)).submittedAt,result.submittedAt)
+  assert.equal((await mobile('GET',explain+q,student)).explanation,items[0].explanation)
+  await mobile('GET',explain+w.questions[0].id,student,undefined,404)
+  await mobile('GET',explain+q,other,undefined,404)
+  assert.equal((await mobile('GET','/attempts',other)).total,0)
+  assert.equal((await mobile('GET','/tests',student)).tests[0].latest.id,a.id)
+  assert.equal((await api('',web)).history[0].id,a.id)
+  const retake=(await api('',web,{action:'start',day:0})).draft
+  assert.equal((await mobile('GET','/attempts?status=in_progress',student)).attempts[0].id,retake.id)
+  db.prepare('UPDATE practice_sessions SET started=started-1801000 WHERE id=?').run(retake.id)
+  const late=await mobile('PUT','/attempts/'+retake.id+'/draft',student,state)
+  assert.equal(late.score.total,0)
+  assert.equal(late.submittedAt,late.deadline)
+  const progress=await mobile('GET','/me',student)
+  assert.equal(progress.completedTests,1)
+  assert.equal(progress.submittedAttempts,2)
+  assert.equal(progress.nextTestId,2)
+  assert.equal((await mobile('GET','/attempts?status=submitted&limit=1',student)).total,2)
+})
+
+test('confirmation, username and recovery code changes work across clients and preserve attempts',async t=>{
+  const {request,mobile,api,auth,seed,db}=await fixture(t)
+  const admin=await auth('qaowner',key(),'activate',seed('owner',1))
+  const start=signup('first')
+  const web=await auth(start.username,start.password)
+  const login={username:start.username,password:start.password}
+  const first=await mobile('POST','/sessions',{},login,201)
+  await api('/markdown',admin,{items:Array.from({length:16},(_,i)=>({part:i<8?'rw':'math',prompt:'Placeholder '+i,key:'A',explanation:'Rationale'}))})
+  const {id}=await mobile('POST','/attempts',first,{testId:1},201)
+  const password={currentPassword:start.password}
+  const initial=await api('/recovery',web,password)
+  await mobile('PUT','/me/username',first,{...password,username:'qaowner'},409)
+  await mobile('PUT','/me/username',first,{currentPassword:key(),username:'next'},400)
+  const changed=await mobile('PUT','/me/username',first,{...password,username:'next'})
+  assert.equal(changed.username,'next')
+  assert.notEqual(changed.recoveryCode,initial.recoveryCode)
+  assert.equal((await api('/session',web)).account,null)
+  await mobile('GET','/me',first,undefined,401)
+  assert.equal((await mobile('GET','/me',changed)).activeAttemptId,id)
+  const replacement=await mobile('POST','/me/recovery-codes',changed,password,201)
+  const recovery={...signup('next'),recoveryCode:replacement.recoveryCode}
+  await mobile('POST','/recoveries',{}, {...recovery,recoveryCode:changed.recoveryCode},400)
+  await mobile('POST','/recoveries',{}, {...recovery,confirmPassword:key()},400)
+  const recovered=await mobile('POST','/recoveries',{},recovery,201)
+  await mobile('POST','/recoveries',{},recovery,400)
+  await mobile('GET','/me',changed,undefined,401)
+  const update={currentPassword:recovery.password,newPassword:key()}
+  await mobile('PUT','/me/password',recovered,{...update,confirmPassword:key()},400)
+  const updated=await mobile('PUT','/me/password',recovered,{...update,confirmPassword:update.newPassword})
+  await mobile('GET','/me',recovered,undefined,401)
+  const reset={...signup('next'),action:'recover',recoveryCode:updated.recoveryCode}
+  const viaWeb=await api('/auth',{},reset)
+  assert.equal(viaWeb.account.scope,web.scope)
+  assert.equal((await request('/auth',{},reset)).status,400)
+  const {token}=await api('/reset',admin,{code:web.scope.slice(0,12)})
+  const newLogin={...signup('next'),token}
+  const final=await mobile('POST','/password-resets',{},newLogin,201)
+  await mobile('POST','/password-resets',{},newLogin,400)
+  assert.equal((await mobile('GET','/me',final)).activeAttemptId,id)
+  assert.equal(db.prepare('SELECT count(*) n FROM recovery_codes').get().n,1)
+  const lastWeb=await auth('next',newLogin.password,'login')
+  const rename=await api('/username',lastWeb,{currentPassword:newLogin.password,username:'again'})
+  assert.equal(rename.account.name,'again')
+  assert.equal(rename.account.scope,web.scope)
+  assert.equal((await api('/admin',admin)).rows[0].name,'again')
 })
