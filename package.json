@@ -1,0 +1,21 @@
+{
+  "name": "minisat-self-hosted",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "start": "node server.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "lucide-react": "1.31.0",
+    "pdfjs-dist": "5.6.205",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  }
+}

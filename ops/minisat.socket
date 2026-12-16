@@ -1,0 +1,12 @@
+[Unit]
+Description=Local socket for Mini SAT
+
+[Socket]
+ListenStream=/run/minisat.sock
+SocketUser=root
+SocketGroup=www-data
+SocketMode=0660
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

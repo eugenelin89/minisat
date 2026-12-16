@@ -1,0 +1,35 @@
+[Unit]
+Description=Mini SAT standalone practice
+Requires=minisat.socket
+After=minisat.socket
+
+[Service]
+Type=simple
+User=minisat
+Group=minisat
+WorkingDirectory=/opt/minisat/current
+ExecStart=/usr/bin/node --max-old-space-size=96 /opt/minisat/current/server.mjs
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=3
+UMask=0077
+StateDirectory=minisat
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+MemoryMax=240M
+CPUQuota=65%
+TasksMax=40
+
+[Install]
+WantedBy=multi-user.target
