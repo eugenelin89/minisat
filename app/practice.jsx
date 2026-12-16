@@ -32,7 +32,7 @@ function Welcome({form,change,complete}){
     </div></section>
     <div className="intro"><div><span className="icon"><LayoutGrid/></span><h3>30-minute tests</h3><p>Each test pairs 8 Reading and Writing questions with 8 Math questions.</p></div>
     <div><span className="icon"><BookOpen/></span><h3>Shared question bank</h3><p>Preview questions as the admin adds them. Review explanations after you submit a test.</p></div>
-    <div><span className="icon"><LockKeyhole/></span><h3>Who sees your scores?</h3><p>The site admin sees your username, progress and scores. Other students cannot see your records.</p></div></div>
+    <div><span className="icon"><LockKeyhole/></span><h3>Who sees your scores?</h3><p>Other students cannot see your records.</p></div></div>
     {footer}
   </main></>
 }
