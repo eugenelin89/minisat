@@ -4,6 +4,8 @@ Host a shared bank of SAT Hard practice questions for your students. Each 30-min
 
 **A new installation starts empty.** Bring your own Markdown files. This repository contains no question bank, answer files, student records, passwords or PDFs. Only upload material you have permission to share with every student who can register. Anyone who can reach the site can create a student account.
 
+**Starting with a downloaded PDF?** See [Convert a PDF to Mini SAT Markdown](docs/markdown-import.md) for a step-by-step walkthrough, a [batch conversion prompt](docs/markdown-import.md#convert-a-batch-with-a-pdf-assistant) and a [check against the PDF answer key](docs/markdown-import.md#check-a-batch-locally).
+
 The app uses React, markdown-it and KaTeX in the browser. esbuild bundles the client. A Node.js HTTP server stores questions and practice records in SQLite. PDF.js remains available to read questions from older installations. It runs at `/minisat`. It needs no external login service, email service or API key.
 
 ## Run locally
@@ -27,6 +29,12 @@ npm start
 Run commands from the project root. Local mode listens only on `127.0.0.1`. To change the defaults, export `PORT` and/or `MINISAT_DATA` **before** running both the admin command and the server. Local data defaults to `./local-data/`. Keep that directory when restarting. The automated tests run in isolated temporary directories with generated metadata.
 
 ## Import your own questions
+
+Start with the PDF **with answers and explanations**. The admin uploader accepts Markdown. Conversion happens before upload.
+
+1. Follow the [PDF conversion guide](docs/markdown-import.md#from-pdf-to-markdown) to transfer each prompt, answer and rationale. Leave out the printed question IDs.
+2. Save one complete `.md` file per batch or one per question using the [format below](#prepare-markdown-files). You only need the version that includes solutions.
+3. [Publish as the admin](#publish-as-the-admin) after checking the keys, equations and figures against the PDF.
 
 ### Prepare Markdown files
 
@@ -66,7 +74,7 @@ D. [Choice]
 - Use uppercase A, B, C or D for multiple choice. For Math you can also give a number, decimal or fraction. Separate accepted numeric answers with commas. Keep the key on the same line as `**Answer**`.
 - Include the answer and explanation with every question. If you also have a matching question-only copy, you may select both together. The complete copy is sufficient on its own.
 - Use Markdown tables, emphasis and inline math such as `$x^2$`. Embed diagrams as PNGs using `![Description](data:image/png;base64,BASE64_DATA)` with the actual image data. External images are disabled. Check rendering in Preview.
-- If your source is a PDF, transcribe or convert it into this structure first. Check the prompts, choices, equations and answer keys before publishing. The app treats all uploads as Hard.
+- The app treats all uploads as Hard. See [format rules and common mistakes](docs/markdown-import.md#markdown-format) for more on answer keys, formulas and images.
 
 ### Publish as the admin
 

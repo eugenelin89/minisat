@@ -40,3 +40,4 @@ origin.txt
 # Keep local question banks out of the source repository.
 *.[mM][dD]
 !/README.md
+!/docs/markdown-import.md
