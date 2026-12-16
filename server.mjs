@@ -10,7 +10,7 @@ import {settings} from './settings.mjs'
 
 const root=fileURLToPath(new URL('./dist/',import.meta.url))
 const base='/minisat',api=base+'/api'
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.wasm':'application/wasm','.pdf':'application/pdf','.ttf':'font/ttf'}
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.wasm':'application/wasm','.pdf':'application/pdf','.ttf':'font/ttf','.woff2':'font/woff2','.woff':'font/woff'}
 const miss=()=>fail(404,'Not found.')
 function serve(req,res,path){
   if(!path)miss()
@@ -81,8 +81,10 @@ export function createService({dataDir,origin,secure=true}){
       return json(res,practice(db,user.id,bank.get(),body))
     }
     if(endpoint==='/bank'&&get)return serve(req,res,bank.locate(url.searchParams.get('file')))
+    if(endpoint==='/markdown'&&get)return json(res,bank.markdown(url.searchParams.get('item'),url.searchParams.get('attempt'),user.id))
     if(endpoint==='/password'&&method==='POST')return json(res,await auth.change(req,res,user,await checked()))
     if(!user.admin)fail(403,'Administrator access required.')
+    if(endpoint==='/markdown'&&method==='POST')return json(res,bank.publishMarkdown((await checked(13*1024*1024)).items))
     if(endpoint==='/reset'&&method==='POST')return json(res,auth.reset((await checked()).code))
     if(endpoint==='/admin'){
       if(get)return json(res,roster(db,bank.get()))

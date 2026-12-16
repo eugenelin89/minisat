@@ -1,6 +1,7 @@
 'use client'
 import {useRef,useState,useEffect} from 'react'
 import {pdf} from './reader'
+import Reading from './reading'
 
 export function createLibrary(scope,lock){
   const documents=new Map()
@@ -12,6 +13,14 @@ export function createLibrary(scope,lock){
     return pdf(await r.arrayBuffer())
   }
   return {
+    async read(id,attempt){
+      const params=new URLSearchParams({item:id})
+      if(attempt)params.set('attempt',attempt)
+      const r=await fetch('/minisat/api/markdown?'+params,{cache:'no-store',headers:{'x-practice-scope':scope}})
+      if(r.status===401||r.status===409)lock()
+      if(!r.ok||closed)throw Error('Question unavailable')
+      return r.json()
+    },
     get(hash){
       if(closed)throw Error('Library closed')
       if(!documents.has(hash))documents.set(hash,open(hash).catch(err=>{documents.delete(hash);throw err}))
@@ -25,7 +34,10 @@ export function createLibrary(scope,lock){
   }
 }
 
-export default function Paper({part,library,label}){
+export default function Paper(props){
+  return props.part.markdown?<Reading {...props}/>:<PdfPaper {...props}/>
+}
+function PdfPaper({part,library,label}){
   const node=useRef(null)
   const [status,S]=useState('Opening question…'),[zoom,Z]=useState(100),[attempt,retry]=useState(0)
   useEffect(()=>{

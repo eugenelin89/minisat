@@ -44,7 +44,7 @@ function FirstTest({bank,admin,go,refresh,busy,library}){
       <div>
         <small>FIRST PRACTICE TEST</small>
         <h3>{partial?'Waiting for a complete test':'No questions yet'}</h3>
-        <p>{admin?'Upload paired question and answer PDFs to build the shared bank.':'The site admin publishes questions for everyone.'} The first timed test opens when both sections have at least 8 questions.</p>
+        <p>{admin?'Upload Markdown questions with answers to build the shared bank.':'The site admin publishes questions for everyone.'} The first timed test opens when both sections have at least 8 questions.</p>
         {partial&&<p>You can already preview the questions below.</p>}
         {admin?<button className="primary" onClick={()=>go('Admin')}><UploadCloud/>Upload questions</button>:
           <button className="startlink" disabled={busy} onClick={refresh}><RefreshCw/>{busy?'Checking…':'Check for updates'}</button>}
@@ -275,7 +275,7 @@ function Student({account,leave,lock}){
       <div className="row"><b>Mini SAT {seq(draft.day)}</b><strong className={left<180?'red':''}><Timer/>{time(left)}</strong><span className="saving">{saving}</span><button onClick={()=>go('Practice')}>Exit to plan</button></div>
       <div className="jump">{days[draft.day].map((q,j)=><button key={q.id} aria-label={'Question '+(j+1)+(draft.flags[j]?', marked':'')} aria-current={index===j?'step':undefined} className={(index===j?'selected':draft.answers[j]?'done':'')+(draft.flags[j]?' flagged':'')} onClick={()=>jump(j)}>{j+1}</button>)}</div>
       <div className="workspace"><Paper key={question.id} label={section(index)+' question '+(index+1)} part={question.paper} library={library}/>
-        <section className="side"><small>{section(index).toUpperCase()} · HARD</small><h3>Question {index+1} of 16</h3><span className="date">ID {question.id}</span>
+        <section className="side"><small>{section(index).toUpperCase()} · HARD</small><h3>Question {index+1} of 16</h3>
         <button aria-pressed={draft.flags[index]} onClick={()=>edit({flags:draft.flags.map((v,i)=>i===index?!v:v)})}><Bookmark fill={draft.flags[index]?'currentColor':'none'}/>{draft.flags[index]?'Marked':'Mark for review'}</button>
         {!question.numeric?<div className="letters">{['A','B','C','D'].map(a=><button key={a} aria-pressed={a===draft.answers[index]} className={a===draft.answers[index]?'selected':''} onClick={()=>answer(a)}>{a}</button>)}</div>:<label>Enter a number or fraction<input type="text" autoComplete="off" maxLength={30} value={draft.answers[index]} onChange={e=>answer(e.target.value.replace(/−/g,'-').replace(/[^0-9+./-]/g,''))}/></label>}
         <div className="row"><button disabled={!index} onClick={()=>jump(index-1)}><ChevronLeft/>Back</button>{index<15&&<button className="primary" onClick={()=>jump(index+1)}>Next<ChevronRight/></button>}</div>
@@ -291,8 +291,8 @@ function Student({account,leave,lock}){
       <section className="result"><h2>{total(review)}/16 · {Math.round(total(review)*6.25)}%</h2><p>Reading and Writing {score(review)}/8 · Math {score(review,8)}/8 · {time(Math.floor((review.end-review.start)/1000))} used</p>{stamp(review.end)}{!draft&&<button className="primary" disabled={disabled} onClick={()=>start(review.day)}>Retake session</button>}</section>
       <div className="row"><h3>Answer review</h3>{total(review)<16&&<button onClick={()=>{if(!missed)I(review.results.findIndex(z=>!z.ok));F(!missed)}}>{missed?'Show all':'Missed only'}</button>}</div>
       <div className="jump">{review.results.map((z,i)=>missed&&z.ok?null:<button key={z.id} className={i===current?'selected':z.ok?'done':'wrong'} onClick={()=>I(i)}>{i+1}</button>)}</div>
-      <div className="workspace"><Paper key={r.id} part={r.solution} label={'Explanation for question '+(current+1)} library={library}/>
-      <section className="side"><small className={r.ok?'':'red'}>{r.ok?'CORRECT':'INCORRECT'} {r.flag?' · MARKED':''}</small><h3>Question {current+1}</h3><span className="date">ID {r.id}</span>
+      <div className="workspace"><Paper key={r.id} part={r.solution} attempt={review.id} label={'Explanation for question '+(current+1)} library={library}/>
+      <section className="side"><small className={r.ok?'':'red'}>{r.ok?'CORRECT':'INCORRECT'} {r.flag?' · MARKED':''}</small><h3>Question {current+1}</h3>
         <p>Your answer <b>{r.answer||'Skipped'}</b></p><p>Key <b>{r.key.split('|').join(' or ')}</b></p>
         <button disabled={!current} onClick={()=>{F(false);I(current-1)}}>Previous</button><button disabled={current===15} onClick={()=>{F(false);I(current+1)}}>Next</button>
       </section></div>

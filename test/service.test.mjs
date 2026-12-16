@@ -295,3 +295,17 @@ for (const admin of [false, true]) {
     else await denied('/admin', returning)
   })
 }
+
+test('only an authenticated admin can import Markdown and students get prompts without keys',async t=>{
+  const {seed,api,auth,denied}=await fixture(t)
+  const owner=await auth('qaowner',key(),'activate',seed('Owner',1))
+  const student=await auth('student',key())
+  const items=[{part:'math',prompt:'Placeholder text',key:'A',explanation:'Placeholder explanation'}]
+  await denied('/markdown',student,{items})
+  await denied('/markdown',{},{items})
+  assert.equal((await api('/markdown',owner,{items})).added,1)
+  const plan=await api('',student)
+  const {paper}=plan.waiting[0]
+  assert.deepEqual(await api('/markdown?item='+paper.markdown,student),{prompt:items[0].prompt})
+  await denied('/markdown?item='+paper.markdown+'&attempt=unknown',student)
+})

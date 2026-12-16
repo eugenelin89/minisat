@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { check } from './app/metadata.js'
+import { markdownBank } from './markdown-bank.mjs'
 
 const sections = ['rw', 'math']
 const split = questions => sections.map(part => questions.filter(q => q.part === part))
@@ -176,5 +177,5 @@ export function createBank(db, filesDir) {
     if (!inserted.changes) fail(conflict, 409)
     return { added: questions.length, bank: get().view }
   }
-  return { get, publish, stage, locate }
+  return { get, publish, stage, locate, ...markdownBank(db,get,append) }
 }

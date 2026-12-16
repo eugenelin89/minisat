@@ -127,3 +127,18 @@ html[data-locked] .password-dialog{visibility:hidden}
 @media(max-width:900px){header nav button{padding-inline:6px}.profile button.login,.profile button.logout{font-size:.86rem;padding-inline:6px}}
 @media(max-width:410px){.profile{gap:1px}.profile button.login,.profile button.logout{padding-inline:4px;font-size:.8rem}}
 @media(max-width:355px){.profile button.login,.profile button.logout{padding-inline:2px}.password-actions button{padding-inline:8px}}
+.markdown{padding:clamp(18px,3vw,40px);line-height:1.65;color:#192f42;overflow-wrap:anywhere;background:white}
+.markdown p,.markdown li{font-size:1.06em;line-height:1.65;color:inherit}
+.markdown p{margin:0 0 1.2em;max-width:none}
+.markdown ul,.markdown ol{padding-left:1.45em;margin:1em 0}
+.markdown li{margin:.65em 0}
+.markdown li p{margin:0;font-size:inherit}
+.markdown li:has(> strong:first-child){list-style:none;margin-left:-1.35em}
+.markdown img{display:block;max-width:100%;height:auto;margin:1em auto}
+.markdown h3{padding-top:1em;margin:1.4em 0 .75em;border-top:1px solid #cddde4;color:#08695f}
+.markdown table{border-collapse:collapse;display:block;overflow:auto;margin-bottom:1.3em}
+.markdown td,.markdown th{border:1px solid #bbcdd5;padding:.4em .7em;font-size:.95em}
+.markdown th{background:#eef4f6}
+.markdown .katex{font-size:1.12em;white-space:nowrap}
+.markdown .katex-display{overflow-x:auto;overflow-y:hidden}
+.upload pre{background:#f3f6f8;padding:16px;white-space:pre-wrap;border-radius:10px}

@@ -1,7 +1,7 @@
 'use client'
 import {useState,useEffect,useRef} from 'react'
-import {UploadCloud,Users,RefreshCw,Search,CheckCircle2,ChevronDown,BookOpen,ChartNoAxesColumn,Copy,KeyRound} from 'lucide-react'
-import {analyze} from './import-bank'
+import {UploadCloud,Users,RefreshCw,Search,ChevronDown,BookOpen,ChartNoAxesColumn,Copy,KeyRound} from 'lucide-react'
+import Upload from './markdown-upload'
 
 const test=n=>'Mini SAT '+String(n+1).padStart(2,'0')
 const stamp=n=>new Date(n).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
@@ -12,7 +12,7 @@ const completed=student=>new Set(student.scores.map(x=>x.day)).size
 export default function Admin({account,bank,onPublish,lock}){
   const [mode,setMode]=useState(bank.days.length?'Students':'Upload questions'),[busy,setBusy]=useState(false)
   async function request(options={},suffix='',route='admin'){
-    const r=await fetch('/minisat/api/'+route+suffix,{...options,cache:'no-store',
+    const r=await fetch('/minisat/api'+(route?'/'+route:'')+suffix,{...options,cache:'no-store',
       headers:{'x-practice-scope':account.scope,...options.headers}})
     if(r.status===401||r.status===403){lock();throw Error('Sign in again.')}
     const result=await r.json().catch(()=>null)
@@ -70,56 +70,6 @@ function Roster({request}){
       {data&&<p className="quiet">Updated {stamp(data.now)}</p>}
     </section>
   </>
-}
-
-function Upload({bank,request,busy,setBusy,onPublish}){
-  const [batch,set]=useState(null),[error,warn]=useState(''),[status,tell]=useState(''),[names,label]=useState([])
-  const input=useRef(null)
-  async function stage(event){
-    const files=Array.from(event.target.files)
-    event.target.value=''
-    if(!files.length)return
-    set(null);warn('');setBusy(true);label(files.map(f=>f.name));tell('Reading files…')
-    try{set(await analyze(files,bank,tell))}
-    catch(e){warn(e.message)}
-    finally{tell('');setBusy(false)}
-  }
-  async function publish(){
-    if(!batch?.questions.length||busy)return
-    setBusy(true);warn('')
-    try{
-      for(const [i,[hash,file]] of batch.files.entries()){
-        tell('Uploading PDF '+(i+1)+' of '+batch.files.length+'…')
-        const result=await request({method:'PUT',body:file,headers:{'Content-Type':'application/pdf'}},'?file='+hash)
-        if(result.verified!==hash)throw Error('Please retry the upload.')
-      }
-      tell('Publishing questions…')
-      const result=await request({method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version:batch.version,questions:batch.questions})})
-      onPublish(result.bank);set(null);label([])
-      tell(result.added+' new questions published to all students. The bank now has '+(result.bank.rw+result.bank.math)+' questions.')
-    }catch(e){warn(e.message);tell('')}
-    finally{setBusy(false)}
-  }
-  return <section className="upload">
-    <div className="row"><h3>Add to the shared bank</h3><b>{bank.rw+bank.math} {bank.rw+bank.math===1?'question':'questions'} · {bank.days.length} {bank.days.length===1?'test':'tests'}</b></div>
-    {!bank.days.length&&<p>The first timed test needs 8 Reading and Writing questions and 8 Math questions. You can upload each section separately.</p>}
-    <p>Choose paired College Board SAT Hard exports. Include the questions-only PDF and the matching PDF with answers and explanations. Keep headers on both.</p>
-    <div className="filebox">
-      <input ref={input} type="file" hidden multiple accept=".pdf,application/pdf" aria-label="Question and answer PDFs" onChange={stage}/>
-      <button className="startlink" disabled={busy} onClick={()=>input.current.click()}><UploadCloud/>{names.length?'Choose different PDFs':'Choose PDFs'}</button>
-      <p className="quiet">Select both copies together. Up to 16 files, 32 MB each.</p>
-      {names.map((n,i)=><div key={i} className="quiet">{n}</div>)}
-    </div>
-    {status&&<p role="status" className="match">{!busy&&<CheckCircle2/>} {status}</p>}
-    {error&&<p className="red" role="alert">{error}</p>}
-    {batch&&<div className="receipt"><div className="row"><h3>{batch.questions.length} new questions</h3><b>{batch.duplicates} already in the bank</b></div>
-      <p>Reading and Writing +{batch.rw} · Math +{batch.math} · New tests +{batch.tests}</p>
-      {batch.questions.length>0?<><p>Students can preview these questions once you publish. Existing tests and scores stay unchanged.</p>
-        <button className="primary" disabled={busy} onClick={publish}>Publish {batch.questions.length} to all students</button></>:<p>Nothing to publish. All matching IDs are already available.</p>}
-    </div>}
-    <p className="quiet">Each set of 8 Reading and Writing and 8 Math questions creates a timed test. Extra questions remain available in Preview until the next set is complete. Only upload material you can share with all students.</p>
-  </section>
 }
 
 function ResetLink({student,request}){

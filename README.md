@@ -2,9 +2,9 @@
 
 Host a shared bank of SAT Hard practice questions for your students. Each 30-minute test has eight Reading and Writing questions and eight Math questions. Students can resume a timed test, review explanations after submission, and see their own history. The administrator can publish questions and see usernames, progress and scores.
 
-**A new installation starts empty.** Bring your own paired PDF exports. This repository contains no question bank, answer files, student records, passwords or PDFs. Only upload material you have permission to share with every student who can register. Anyone who can reach the site can create a student account.
+**A new installation starts empty.** Bring your own Markdown files. This repository contains no question bank, answer files, student records, passwords or PDFs. Only upload material you have permission to share with every student who can register. Anyone who can reach the site can create a student account.
 
-The app uses React, esbuild and PDF.js in the browser, a Node.js HTTP server, and SQLite with a private directory for uploaded files. It runs at `/minisat`. It needs no external login service, email service or API key.
+The app uses React, markdown-it and KaTeX in the browser. esbuild bundles the client. A Node.js HTTP server stores questions and practice records in SQLite. PDF.js remains available to read questions from older installations. It runs at `/minisat`. It needs no external login service, email service or API key.
 
 ## Run locally
 
@@ -28,22 +28,54 @@ Run commands from the project root. Local mode listens only on `127.0.0.1`. To c
 
 ## Import your own questions
 
-### 1. Export matching pairs
+### Prepare Markdown files
 
-1. Sign in to the [College Board Student Question Bank](https://mypractice.collegeboard.org/questionbank/search). Choose **SAT**, then **Reading and Writing**. Select the desired domains, search, and filter to **Hard**.
-2. Select at least eight distinct questions for your first test. Export a PDF **without answers** with the question headers enabled.
-3. Keep the same selection. Export a second PDF **with answers and explanations**, again with headers. Keep both copies together. The importer reads the question IDs, section, difficulty, page ranges and correct answers from the printed text.
-4. Repeat for **Math**. To start one test you need eight distinct questions in each section. This normally gives you four PDFs. Store exports outside the repository.
+Save your Hard questions as UTF-8 `.md` files outside the checkout. Each file can contain one question or a batch. Repeat the following structure for each question, with a blank line between paragraphs. Replace the placeholders with your own material.
 
-### 2. Review and publish
+```md
+### Reading and Writing 1
 
-1. Sign in as the admin. Open **Admin → Upload questions → Choose PDFs**.
-2. Select both PDFs for each pair in the same file picker. You can send both sections together or publish one complete pair at a time. The limits per batch are 16 PDFs, 32 MB per file and 1,000 new questions.
-3. Check the preview counts for each section, duplicates and additional tests. File analysis happens in the browser. Cancel by leaving the tab before publishing, or use **Choose different PDFs**.
-4. Choose **Publish … to all students**. Wait for the success message. Open **Question bank** to verify the total and preview the pages. With eight new questions per section on a fresh installation, you should see 16 questions and one test.
-5. Add more pairs whenever needed. Matching IDs already in the bank are skipped. Additional questions remain available for preview until there are eight of each section to form another test. Publishing appends to the shared bank and preserves prior test numbers and scores.
+[Passage and question]
 
-If a batch is rejected, re-export both copies with headers, selectable text, the same selection and the Hard filter. Scans, password-protected PDFs, other exams and incomplete pairs cannot be imported reliably. If a file exceeds the limit, export a smaller selection in both formats. Students can refresh their practice plan after publication.
+A. [Choice]
+
+B. [Choice]
+
+C. [Choice]
+
+D. [Choice]
+
+**Answer** B
+
+**Explanation**
+
+[Explain the correct choice.]
+
+### Math 1
+
+[Numeric question]
+
+**Answer** 0.5, 1/2
+
+**Explanation**
+
+[Show the steps.]
+```
+
+- Use a numbered heading with exactly one of the two section names shown above. Numbers help you organize the files and may restart in each file. Omit question IDs.
+- Use uppercase A, B, C or D for multiple choice. For Math you can also give a number, decimal or fraction. Separate accepted numeric answers with commas. Keep the key on the same line as `**Answer**`.
+- Include the answer and explanation with every question. If you also have a matching question-only copy, you may select both together. The complete copy is sufficient on its own.
+- Use Markdown tables, emphasis and inline math such as `$x^2$`. Embed diagrams as PNGs using `![Description](data:image/png;base64,BASE64_DATA)` with the actual image data. External images are disabled. Check rendering in Preview.
+- If your source is a PDF, transcribe or convert it into this structure first. Check the prompts, choices, equations and answer keys before publishing. The app treats all uploads as Hard.
+
+### Publish as the admin
+
+1. Choose **Admin → Upload questions → Choose Markdown files** and select any number of `.md` files together. Only the admin can publish.
+2. Check the totals by section, duplicates and new tests. The importer matches questions by section and prompt, including the choices. Changing only the heading number has no effect. Existing matches are skipped, so this workflow cannot overwrite answers to previously published questions.
+3. Choose **Publish … to all students** and wait for the confirmation. Check **Question bank → Preview questions**. Students can refresh their practice plan to see new questions. They can view explanations for their own submitted tests.
+4. Each group of eight Reading and Writing and eight Math questions adds a timed test. Extra questions stay in Preview and count toward the next test. Adding questions preserves existing test numbers and scores.
+
+There is no fixed question count limit. The browser processes the selection in memory and publishes in groups based on byte size. Each question must fit in 12 MiB including embedded images and JSON encoding. Compress oversized figures or split a very large selection across uploads if your device runs low on memory. If a transfer stops, select the same files again to skip groups already published.
 
 ## Accounts and recovery
 
@@ -68,8 +100,8 @@ sudo install -d -o root -g minisat -m 0750 /opt/minisat /opt/minisat/current
 sudo install -d -o minisat -g minisat -m 0700 /var/lib/minisat
 app=/opt/minisat/current
 sudo install -d "$app/app" "$app/ops"
-sudo cp server.mjs settings.mjs auth.mjs bank.mjs practice.mjs database.mjs package.json "$app/"
-sudo cp app/metadata.js "$app/app/"
+sudo cp server.mjs settings.mjs auth.mjs bank.mjs markdown-bank.mjs practice.mjs database.mjs package.json "$app/"
+sudo cp app/metadata.js app/markdown.js "$app/app/"
 sudo cp ops/admin.mjs "$app/ops/"
 sudo cp -R dist "$app/"
 printf '%s\n' 'https://practice.example.org' | sudo tee "$app/origin.txt" >/dev/null
@@ -82,14 +114,14 @@ sudo systemctl enable --now minisat.socket minisat.service
 
 ### Route HTTPS and activate the admin
 
-Copy the location block in [ops/nginx.conf.example](ops/nginx.conf.example) into the HTTPS `server` block for your origin, before any competing regex location. The example sends requests to a private Unix socket and sets a 32 MB upload limit. Only the app should serve uploaded documents. Never expose the checkout, the data directory or admin tools as a static web root.
+Copy the location block in [ops/nginx.conf.example](ops/nginx.conf.example) into the HTTPS `server` block for your origin, before any competing regex location. The example sends requests to a private Unix socket and sets a 32 MB limit per HTTP request. Only the app should serve uploaded documents. Never expose the checkout, the data directory or admin tools as a static web root.
 
 ```sh
 sudo nginx -t && sudo systemctl reload nginx
 sudo -u minisat /usr/bin/node /opt/minisat/current/ops/admin.mjs init --production
 ```
 
-Open the printed HTTPS link privately and activate your admin account. Sign in, import your own pairs, and test the student view with a separate browser profile. Share only the public URL ending in `/minisat` with students.
+Open the printed HTTPS link privately and activate your admin account. Sign in, import your own Markdown files, and test the student view with a separate browser profile. Share only the public URL ending in `/minisat` with students.
 
 ### Operate the service
 
