@@ -83,7 +83,7 @@ async function fixture(t, { withQuestions = false } = {}) {
     if(expected>=400)assert.ok(result.message&&result.code)
     return result
   }
-  return { db, seed, request, api, denied, auth, mobile }
+  return { db, seed, request, api, denied, auth, mobile, base }
 }
 
 test('a new install has no practice tests until an admin publishes questions', async t => {
@@ -553,4 +553,121 @@ test('confirmation, username and recovery code changes work across clients and p
   assert.equal(rename.account.name,'again')
   assert.equal(rename.account.scope,web.scope)
   assert.equal((await api('/admin',admin)).rows[0].name,'again')
+})
+
+test('deletion requires fresh proof and removes only the authenticated student across web and app', async t=>{
+  const {mobile,auth,api,seed,db}=await fixture(t)
+  const owner=await auth('qaowner',key(),'activate',seed('owner',1))
+  await api('/markdown',owner,{items:Array.from({length:16},(_,i)=>({
+    part:i<8?'rw':'math',prompt:'Sample '+i,key:'C',explanation:'Example '+i
+  }))})
+  const student=signup('deleteme')
+  const phone=await mobile('POST','/accounts',{},student,201)
+  const tablet=await mobile('POST','/sessions',{},{username:student.username,password:student.password},201)
+  const web=await auth(student.username,student.password,'login')
+  const other=await registration(mobile,'other')
+  const proof={currentPassword:student.password}
+  const first=await mobile('POST','/attempts',phone,{testId:1},201)
+  await mobile('PUT','/attempts/'+first.id+'/submission',tablet,draftBody(first))
+  const second=await mobile('POST','/attempts',tablet,{testId:1},201)
+  await mobile('PUT','/attempts/'+second.id+'/timer',phone,{revision:second.revision,paused:true})
+  const kept=await mobile('POST','/attempts',other,{testId:1},201)
+  await mobile('DELETE','/me',web,proof,401)
+  await mobile('DELETE','/me',owner,proof,401)
+  await mobile('DELETE','/me',phone,{currentPassword:key()},400)
+  await mobile('DELETE','/me',phone,{...proof,username:'other'},400)
+  assert.equal((await mobile('GET','/me',phone)).submittedAttempts,1)
+  assert.equal((await api('',web)).draft.id,second.id)
+  await mobile('DELETE','/me',phone,proof,204)
+  assert.equal((await api('/session',web)).account,null)
+  await mobile('GET','/me',tablet,undefined,401)
+  await mobile('DELETE','/me',phone,proof,401)
+  await mobile('POST','/recoveries',{},{...student,recoveryCode:phone.recoveryCode},400)
+  for(const [table,column] of [['users','id'],['practice_sessions','student'],['logins','user'],['recovery_codes','user']]){
+    assert.equal(db.prepare('SELECT count(*) n FROM '+table+' WHERE '+column+'=?').get(web.scope).n,0)
+  }
+  assert.equal((await mobile('GET','/me',other)).activeAttemptId,kept.id)
+  assert.equal((await api('/admin',owner)).tests,1)
+  assert.equal((await registration(mobile,student.username)).username,student.username)
+})
+
+test('student can pause on phone, resume on tablet and see the submitted result everywhere', async t=>{
+  const {mobile,auth,api,seed}=await fixture(t)
+  const owner=await auth('qaowner',key(),'activate',seed('owner',1))
+  await api('/markdown',owner,{items:Array.from({length:16},(_,i)=>({
+    part:i<8?'rw':'math',prompt:'Practice '+i,key:i<8?'A':'1/2',explanation:'Example '+i
+  }))})
+  const body=signup('twodevices')
+  const phone=await mobile('POST','/accounts',{},body,201)
+  const web=await auth(body.username,body.password,'login')
+  const start=await mobile('POST','/attempts',phone,{testId:1},201)
+  const path='/attempts/'+start.id
+  const draft=draftBody(start)
+  draft.answers.fill('A',0,5)
+  draft.flags[1]=true
+  draft.index=5
+  const saved=await mobile('PUT',path+'/draft',phone,draft)
+  const pause=await mobile('PUT',path+'/timer',phone,{paused:true,revision:saved.revision})
+  const tablet=await mobile('POST','/sessions',{},{username:body.username,password:body.password},201)
+  const state=await mobile('GET',path,tablet)
+  assert.equal(state.pausedAt,pause.pausedAt)
+  assert.equal(state.index,5)
+  assert.equal(state.flags[1],true)
+  const resume=await mobile('PUT',path+'/timer',tablet,{paused:false,revision:state.revision})
+  await mobile('PUT',path+'/draft',phone,draft,409)
+  const finish=draftBody(resume)
+  finish.answers.fill('A',5,8)
+  finish.answers.fill('1/2',8)
+  const submitted=await mobile('PUT',path+'/submission',tablet,finish)
+  assert.equal(submitted.score.accuracy,100)
+  for(const device of [phone,tablet]){
+    assert.deepEqual((await mobile('GET',path,device)).score,submitted.score)
+    assert.equal((await mobile('GET','/attempts?status=submitted',device)).total,1)
+  }
+  const history=(await api('',web)).history
+  assert.equal(history[0].id,start.id)
+  assert.equal(history[0].results.filter(r=>r.ok).length,16)
+})
+
+test('Mini Study and original endpoints share one student, catalog, draft and results',async t=>{
+  const {mobile,auth,api,seed,base}=await fixture(t)
+  const owner=await auth('qaowner',key(),'activate',seed('owner',1))
+  await api('/markdown',owner,{items:Array.from({length:16},(_,i)=>({
+    part:i<8?'rw':'math',prompt:'Example '+i,key:'A',explanation:'Reason '+i
+  }))})
+  const study=new URL('/ministudy',base).href
+  const reference=study+'/api/v1'
+  for(const path of ['','/','/support','/privacy','/static/ministudy.js','/api/v1/openapi.yaml']){
+    const response=await fetch(study+path)
+    assert.equal(response.status,200)
+    assert.doesNotMatch(await response.text(),/minisat|\bSAT\b/i)
+  }
+  assert.equal((await fetch(study+'/api/admin')).status,404)
+  assert.equal((await fetch(reference+'/me')).status,401)
+  assert.deepEqual(await (await fetch(reference+'/')).json(),{
+    version:'v1',openapi:'/ministudy/api/v1/openapi.yaml',apiBaseURL:origin+'/ministudy/api/v1/'
+  })
+  const student=signup('returning')
+  const original=await mobile('POST','/accounts',{},student,201)
+  const login=await fetch(reference+'/sessions',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({username:student.username,password:student.password})})
+  assert.equal(login.status,201)
+  const headers={authorization:'Bearer '+(await login.json()).accessToken,'content-type':'application/json'}
+  const shared=async path=>{
+    const result=await fetch(reference+path,{headers})
+    assert.equal(result.status,200)
+    return result.json()
+  }
+  const {serverTime:a,...plan}=await shared('/tests')
+  const {serverTime:b,...previous}=await mobile('GET','/tests',original)
+  assert.ok(Number.isSafeInteger(a)&&Number.isSafeInteger(b))
+  assert.deepEqual(plan,previous)
+  const attempt=await fetch(reference+'/attempts',{method:'POST',headers,body:JSON.stringify({testId:1})})
+  assert.equal(attempt.status,201)
+  const start=await attempt.json()
+  const path='/attempts/'+start.id
+  assert.equal(attempt.headers.get('location'),'/ministudy/api/v1'+path)
+  assert.equal((await mobile('GET','/me',original)).activeAttemptId,start.id)
+  const done=await mobile('PUT',path+'/submission',original,draftBody(start))
+  assert.deepEqual((await shared(path)).score,done.score)
 })

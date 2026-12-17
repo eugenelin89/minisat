@@ -22,6 +22,7 @@ origin.txt
 *.command
 *.html
 !/index.html
+!/ministudy.html
 *.zip
 *.tar*
 *.gz

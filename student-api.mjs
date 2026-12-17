@@ -3,8 +3,6 @@ import {fail} from './auth.mjs'
 import {duration,forStudent} from './bank.mjs'
 import {attemptPage,expireDraft,getAttempt,practice} from './practice.mjs'
 
-const base='/minisat/api/v1'
-const spec=fileURLToPath(new URL('./docs/openapi.yaml',import.meta.url))
 const codes={400:'invalid_request',401:'unauthorized',403:'forbidden',404:'not_found',
   405:'method_not_allowed',409:'conflict',413:'payload_too_large',415:'unsupported_media_type',
   429:'rate_limited',500:'server_error'}
@@ -54,14 +52,16 @@ function checkFormat(q){
   if(!q.paper.markdown)fail(409,'Use the website for legacy PDF tests.')
 }
 
-export function createStudentApi({db,auth,bank,origin,read,json,serve}){
+export function createStudentApi({db,auth,bank,origin,publicApi,read,json,serve,reference=false}){
+  const base=reference?'/ministudy/api/v1':'/minisat/api/v1'
+  const spec=fileURLToPath(new URL(reference?'./dist/ministudy.yaml':'./docs/openapi.yaml',import.meta.url))
   // All paths resolve against the bearer account. There is no user ID parameter.
   const routes=[]
   function add(path,method,handler,{publicRoute=false,fields,query=[]}={}){
     const pattern=new RegExp('^'+path+'$')
     routes.push({pattern,method,handler,publicRoute,fields,query})
   }
-  add('/','GET',({send})=>send({version:'v1',openapi:base+'/openapi.yaml'}),{publicRoute:true})
+  add('/','GET',({send})=>send({version:'v1',openapi:base+'/openapi.yaml',apiBaseURL:publicApi}),{publicRoute:true})
   add('/openapi.yaml','GET',({req,res})=>serve(req,res,spec),{publicRoute:true})
   for(const [path,action] of [['/accounts','register'],['/sessions','login'],['/password-resets','activate'],['/recoveries','recover']]){
     const fields=['username','password']
@@ -85,6 +85,11 @@ export function createStudentApi({db,auth,bank,origin,read,json,serve}){
     {fields:['currentPassword','username']})
   add('/me/recovery-codes','POST',async({send,req,user,body})=>send(await auth.change(req,user,body,'recovery'),201),
     {fields:['currentPassword']})
+  add('/me','DELETE',async({req,res,user,body})=>{
+    await auth.change(req,user,body,'delete')
+    res.writeHead(204)
+    res.end()
+  },{fields:['currentPassword']})
   add('/me','GET',({send,user,catalog})=>{
     const {now,draft,days,history}=practice(db,user.id,catalog)
     const completed=new Set(history.map(r=>r.day))
@@ -197,7 +202,7 @@ export function createStudentApi({db,auth,bank,origin,read,json,serve}){
     }catch(err){
       if(res.headersSent)return res.destroy()
       const status=Object.hasOwn(codes,err.status)?err.status:500
-      if(status===401)res.setHeader('WWW-Authenticate','Bearer realm="Mini SAT"')
+      if(status===401)res.setHeader('WWW-Authenticate',reference?'Bearer realm="Mini Study"':'Bearer realm="Mini SAT"')
       if(status===500)console.error('Student API request failed',err.code||err.name)
       json(res,{code:codes[status],message:status===500?'Service unavailable. Please try again.':err.message},status)
     }

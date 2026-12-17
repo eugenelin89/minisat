@@ -80,7 +80,7 @@ export function createAuth(db,secure){
   }
   async function change(req,res,user,body,native=false,field='password'){
     const {currentPassword,newPassword,confirmPassword,username}=body
-    const keys={password:['newPassword','confirmPassword'],username:['username'],recovery:[]}[field]
+    const keys={password:['newPassword','confirmPassword'],username:['username'],recovery:[],delete:[]}[field]
     if(!keys||!Object.hasOwn(body,'currentPassword')||typeof currentPassword!=='string'||
       currentPassword.length>128||Object.keys(body).length!==keys.length+1||!keys.every(k=>Object.hasOwn(body,k)))
       fail(400,'Check the account fields and enter your current password.')
@@ -110,6 +110,18 @@ export function createAuth(db,secure){
     return atomic(db,()=>{
       // Another request may have replaced this login during either scrypt call.
       if(current(req,native)?.id!==user.id)fail(401,'Please sign in again.')
+      if(field==='delete'){
+        // The bearer session and password must still identify the same student
+        // after scrypt yields. Any failed precondition rolls the whole operation back.
+        if(!native||user.admin)fail(403,'Student accounts only.')
+        db.prepare('DELETE FROM practice_sessions WHERE student=?').run(user.id)
+        db.prepare('DELETE FROM logins WHERE user=?').run(user.id)
+        db.prepare('DELETE FROM recovery_codes WHERE user=?').run(user.id)
+        const removed=db.prepare('DELETE FROM users WHERE id=? AND admin=0 AND password=?').run(user.id,previous)
+        if(removed.changes!==1)fail(409,'Please sign in again.')
+        buckets.delete(bucket)
+        return
+      }
       if(field==='recovery'){
         db.prepare('UPDATE users SET setup=NULL,setup_expires=NULL WHERE id=?').run(user.id)
         buckets.delete(bucket)

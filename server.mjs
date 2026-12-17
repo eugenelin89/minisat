@@ -6,7 +6,7 @@ import {openDatabase} from './database.mjs'
 import {createAuth,profile,fail} from './auth.mjs'
 import {createBank} from './bank.mjs'
 import {practice,roster} from './practice.mjs'
-import {settings} from './settings.mjs'
+import {settings,publicAddress} from './settings.mjs'
 import {createStudentApi} from './student-api.mjs'
 
 const root=fileURLToPath(new URL('./dist/',import.meta.url))
@@ -48,16 +48,24 @@ async function read(req,max,pdf=false){
   return value
 }
 
-export function createService({dataDir,origin,secure=true}){
+export function createService({dataDir,origin,secure=true,publicApi}){
+  publicApi=publicAddress(origin,publicApi,secure)
   const db=openDatabase(dataDir)
   const auth=createAuth(db,secure),bank=createBank(db,join(dataDir,'files'))
-  const studentApi=createStudentApi({db,auth:auth.mobile,bank,origin,read,json,serve})
+  const shared={db,auth:auth.mobile,bank,origin,read,json,serve}
+  const studentApi=createStudentApi({...shared,publicApi})
+  const studyApi=createStudentApi({...shared,reference:true,publicApi:publicAddress(origin,origin+'/ministudy/api/v1/',secure)})
   let uploading=false
   async function route(req,res){
     const url=new URL(req.url,origin),path=url.pathname,method=req.method
     const get=method==='GET'||method==='HEAD'
     if(url.origin!==origin)miss()
-    if(get&&(path===base||path===base+'/'))return serve(req,res,join(root,'index.html'))
+    // Public reference pages and the student API only. No browser or admin routes.
+    if(/^\/ministudy\/api\/v1(?:\/|$)/.test(path))return studyApi(req,res,url)
+    if(get&&/^\/ministudy(?:\/(?:support|privacy))?\/?$/.test(path))return serve(req,res,join(root,'ministudy.html'))
+    if(get&&/^\/ministudy\/static\/(?:favicon\.svg|app\.css|ministudy\.js)$/.test(path))
+      return serve(req,res,join(root,'static',path.split('/').pop()))
+    if(get&&/^\/minisat(?:\/(?:connect|support|privacy))?\/?$/.test(path))return serve(req,res,join(root,'index.html'))
     if(get&&path.startsWith(base+'/static/')){
       const key=path.slice((base+'/static/').length)
       if(!/^[a-z0-9_.\/-]+$/i.test(key)||key.includes('..')||key.startsWith('/'))miss()

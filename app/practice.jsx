@@ -13,14 +13,14 @@ const stamp=n=>new Date(n).toLocaleString(undefined,{day:'numeric',month:'short'
 const section=i=>i<8?'Reading and Writing':'Math'
 const fields=x=>({answers:x.answers,flags:x.flags,i:x.i})
 const brand=<strong><span className="brand"><MountainSnow size={24}/></span>Mini SAT</strong>
-const footer=<footer>Independent SAT practice. SAT is a registered trademark of College Board. This site is not affiliated with or endorsed by College Board. Scores show practice accuracy only.</footer>
+const footer=<footer><a href="/minisat/support">Support</a> · <a href="/minisat/privacy">Privacy</a><br/>Independent SAT practice. SAT is a registered trademark of College Board. This site is not affiliated with or endorsed by College Board. Scores show practice accuracy only.</footer>
 const details=<div className="meta"><span><Clock3/>30 minutes</span><span><BookOpen/>8 Reading and Writing</span><span><ChartNoAxesColumn/>8 Math</span></div>
 
 function Welcome({form,change,complete}){
   if(form)return <><header><div>{brand}<button className="login" onClick={()=>change(null)}><ChevronLeft/>Back</button></div></header>
     <main className="entry"><Account key={form.mode} mode={form.mode} token={form.token} onChange={change} onSuccess={complete}/>{footer}</main></>
 
-  return <><header><div>{brand}<button className="login" onClick={()=>change('login')}>Sign in</button></div></header>
+  return <><header><div>{brand}<div className="welcome-links"><a className="login" href="/minisat/connect">Connect App</a><button className="login" onClick={()=>change('login')}>Sign in</button></div></div></header>
   <main className="welcome">
     <section className="hero"><div className="scene"/><div className="front">
       <small>SAT PRACTICE · HARD</small>
@@ -252,7 +252,7 @@ function Student({account,leave,lock,updateAccount}){
   const disabled=busy||conflict.current
   const pauseButton=<button className="startlink pause" disabled={disabled||!left} onClick={()=>transition('pause')}><Pause/>Pause</button>
   const head=<header><div>{brand}
-    {page!=='Session'&&<nav>{buttons.map((s,i)=><button key={s} aria-current={s===page?'page':undefined} className={s===page?'active':''} onClick={()=>go(s)}>{[<LayoutGrid key="p"/>,<Files key="f"/>,<History key="h"/>,<ShieldCheck key="a"/>][i]}{s}</button>)}</nav>}
+    {page!=='Session'&&<nav>{buttons.map((s,i)=><button key={s} aria-current={s===page?'page':undefined} className={s===page?'active':''} onClick={()=>go(s)}>{[<LayoutGrid key="p"/>,<Files key="f"/>,<History key="h"/>,<ShieldCheck key="a"/>][i]}{s}</button>)}<a className="connect-nav" href="/minisat/connect">Connect App</a></nav>}
     <div className="profile"><AccountSettings account={account} lock={lock} updateAccount={updateAccount}/>
     <button onClick={leave} className="logout"><LogOut/>Sign out</button></div>
     </div></header>

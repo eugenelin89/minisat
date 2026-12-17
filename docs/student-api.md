@@ -4,12 +4,17 @@ Build a native client that shares student accounts, the question bank, the runni
 
 | Environment | Base URL |
 | --- | --- |
-| Reference implementation · real student data | `https://asymmetri.co/minisat/api/v1/` |
+| Mini Study reference · same live service | `https://asymmetri.co/ministudy/api/v1/` |
+| Original website · real student data | `https://asymmetri.co/minisat/api/v1/` |
 | Local server · disposable development data | `http://127.0.0.1:5187/minisat/api/v1/` |
 
 [OpenAPI 3.0.3](openapi.yaml) includes all request and response models. [Download the live contract](https://asymmetri.co/minisat/api/v1/openapi.yaml) or use `GET /` to discover it. Paths below are relative to the base URL. For your own deployment change the server URL. Use a [local installation](../README.md#run-locally) for test signups and submissions.
 
 ## First request on iPhone
+
+Both paths share the same student authentication, questions, tests and history. Each discovery response and Location header uses the matching API path. The reference page is [Mini Study](https://asymmetri.co/ministudy). A client can test the conventional `api/v1/` subpath when a manually entered HTTPS website returns HTML. Do not follow arbitrary links.
+
+Start with an empty address and ask the student to enter a trusted HTTPS API base URL or scan the public QR on the host's `/minisat/connect` page. The QR contains only the public base URL. Test it with an unauthenticated `GET /` before requesting credentials. Expect `version` equal to `v1` and an `openapi` path. Since 1.2, discovery also advertises `apiBaseURL` for QR generation. Older servers can omit it. Never follow a redirect or send a session to an advertised address automatically. Confirm the exact server, including its path, and scope credentials to it.
 
 Use HTTPS in production. Send JSON with `Content-Type: application/json` and the session token in `Authorization: Bearer <accessToken>`. The app needs no shared API secret, browser cookie, Origin or user ID header. Never put a password, bearer token or recovery code in a URL or log. Keep the bearer token in [iOS Keychain](https://developer.apple.com/documentation/security/keychain-services) and remove it on logout. See [Bearer token usage](https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1).
 
@@ -58,6 +63,7 @@ All timestamps are **Unix milliseconds**. A session lasts 12 hours. Check `expir
 | `GET /sessions/current` | — | 200, username and expiry |
 | `DELETE /sessions/current` | — | 204, no body |
 | `GET /me` | — | 200, personal progress |
+| `DELETE /me` | `currentPassword` | 204, no body |
 | `PUT /me/username` | `currentPassword`, `username` | 200, replacement session and code |
 | `PUT /me/password` | `currentPassword`, `newPassword`, `confirmPassword` | 200, replacement session and code |
 | `POST /me/recovery-codes` | `currentPassword` | 201, replacement code, same session |
@@ -65,6 +71,8 @@ All timestamps are **Unix milliseconds**. A session lasts 12 hours. Check `expir
 | `POST /password-resets` | `username`, `token`, `password`, `confirmPassword` | 201, replacement session and code |
 
 Sign-up, sign-in, recovery and reset do not require authentication. Each issued session has `accessToken`, `tokenType`, `expiresAt` and `username`. Admin accounts, uploads, the roster and issuing reset links stay on the website. Students see their own records. Tell them the administrator sees usernames, progress and scores.
+
+Before `DELETE /me`, explain that deletion is permanent and ask the student to confirm. Send only the current password as a JSON body and the student's bearer token in the header. Cookie sessions alone cannot authorize it. The server deletes the student's credentials, sessions, unfinished practice and history in one transaction. Other students and the shared bank are unaffected. Clear local credentials and drafts after success. An older server may lack this endpoint. Direct the student to its operator if so.
 
 - Usernames are case-insensitive, with 3–32 ASCII letters, numbers, periods, underscores or hyphens. Passwords have 12–128 UTF-16 code units. Every new password needs a matching `confirmPassword`. Do not trim passwords.
 - Show `recoveryCode` once and ask the student to save it privately with the username. A student who loses the code while signed in can generate a new one using their password. Codes work once. A recovery, reset, rename or password change invalidates other sessions, old codes and outstanding reset links. A rename preserves the student's history and releases the former username.

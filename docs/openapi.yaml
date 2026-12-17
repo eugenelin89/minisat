@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mini SAT student API
-  version: 1.1.0
+  version: 1.2.0
   description: Student accounts and timed practice. Times are Unix milliseconds. Test IDs start at 1
     and answer indices start at 0. Send matching confirmPassword for new passwords. Use the latest
     revision for draft, timer and submission writes. All credential responses are private.
@@ -159,6 +159,22 @@ paths:
         default:
           $ref: "#/components/responses/Error"
   /me:
+    delete:
+      tags: [Account]
+      operationId: deleteStudent
+      summary: Permanently delete the authenticated student and their practice history
+      description: Confirm in the client first. Requires the current password in a JSON body. Revokes web and app logins, recovery credentials and active attempts. This operation cannot be undone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordCheck"
+      responses:
+        "204":
+          description: Account deleted and all sessions revoked
+        default:
+          $ref: "#/components/responses/Error"
     get:
       tags:
         - Account
@@ -571,7 +587,12 @@ components:
       required:
         - version
         - openapi
+        - apiBaseURL
       properties:
+        apiBaseURL:
+          type: string
+          format: uri
+          description: Public API base URL for the Connect App QR code. Clients must not forward credentials to a discovered URL.
         version:
           type: string
         openapi:
