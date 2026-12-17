@@ -48,18 +48,27 @@ async function read(req,max,pdf=false){
   return value
 }
 
-export function createService({dataDir,origin,secure=true,publicApi}){
+export function createService({dataDir,origin,secure=true,publicApi,demo=false}){
   publicApi=publicAddress(origin,publicApi,secure)
   const db=openDatabase(dataDir)
   const auth=createAuth(db,secure),bank=createBank(db,join(dataDir,'files'))
   const shared={db,auth:auth.mobile,bank,origin,read,json,serve}
   const studentApi=createStudentApi({...shared,publicApi})
-  const studyApi=createStudentApi({...shared,reference:true,publicApi:publicAddress(origin,origin+'/ministudy/api/v1/',secure)})
+  const studyPath=demo?'/ministudy/demo':'/ministudy'
+  const studyApi=createStudentApi({...shared,reference:true,demo,publicApi:publicAddress(origin,origin+studyPath+'/api/v1/',secure)})
   let uploading=false
   async function route(req,res){
     const url=new URL(req.url,origin),path=url.pathname,method=req.method
     const get=method==='GET'||method==='HEAD'
     if(url.origin!==origin)miss()
+    // The optional demo process has its own state directory and no web or admin API.
+    if(demo){
+      if(/^\/ministudy\/demo\/api\/v1(?:\/|$)/.test(path))return studyApi(req,res,url)
+      if(get&&(path===studyPath||path===studyPath+'/'))return serve(req,res,join(root,'demo.html'))
+      if(get&&/^\/ministudy\/demo\/static\/(?:favicon\.svg|app\.css|demo\.js)$/.test(path))
+        return serve(req,res,join(root,'static',path.split('/').pop()))
+      miss()
+    }
     // Public reference pages and the student API only. No browser or admin routes.
     if(/^\/ministudy\/api\/v1(?:\/|$)/.test(path))return studyApi(req,res,url)
     if(get&&/^\/ministudy(?:\/(?:support|privacy))?\/?$/.test(path))return serve(req,res,join(root,'ministudy.html'))

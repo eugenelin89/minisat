@@ -22,6 +22,14 @@ In Mini Study, scan the code, import the image from Photos or enter the full HTT
 
 Public `/minisat/support` and `/minisat/privacy` pages are served by the same process. Self-hosters should review the operator details, retention practices and contact information in `app/public-page.jsx` before publishing.
 
+## Optional isolated practice demo
+
+The [demo](https://asymmetri.co/ministudy/demo) uses the same student software with its own OS user, socket and database. Its QR code points to `/ministudy/demo/api/v1/`. Only the demo process serves that prefix. It exposes no web login, question import or administration endpoint. Use a distinct demo account. Accounts, sessions and scores stay separate from the main site.
+
+To install the optional instance on a systemd host, build the project as usual and put the runtime modules, `app/markdown.js`, `app/metadata.js`, `ops/demo.mjs`, `package.json` and built demo assets under `/opt/ministudy-demo`. Keep the HTTPS origin in `origin.txt` there. Supply a root-only `practice.md` containing exactly eight original items per section, including answers and explanations. Both files stay out of Git. The service loads this file via systemd credentials. On restart it verifies the same catalog and keeps the existing demo accounts. It stops on a mismatch.
+
+Install the demo socket and service from `ops`. Enable and start just `ministudy-demo.socket`. Test discovery through `/run/ministudy-demo.sock` before adding the location from `ops/nginx-demo.conf.example` ahead of the general location. Match the site's trusted client IP configuration. Validate and gracefully reload Nginx. Verify that the demo QR and returned API path both include `/demo/`. To roll back, remove only that location, test and reload Nginx, then stop the demo units and disable the demo socket. Preserve the separate demo state directory for recovery. The original service needs no restart.
+
 ## Run locally
 
 Use Node.js 22.13+ or 24 LTS, npm, Git and a modern browser. Run these commands from a private terminal.

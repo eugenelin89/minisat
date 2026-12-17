@@ -1,0 +1,14 @@
+# Place before the general Mini Study location. Only the demo prefix uses this socket.
+location ~ ^/ministudy/demo(?:/|$) {
+    client_max_body_size 16k;
+    proxy_pass http://unix:/run/ministudy-demo.sock;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection "";
+    proxy_set_header Cookie "";
+    proxy_cache off;
+    proxy_buffering off;
+    proxy_read_timeout 45s;
+}

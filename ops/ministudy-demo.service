@@ -1,0 +1,33 @@
+[Unit]
+Description=Mini Study isolated practice demo
+Requires=ministudy-demo.socket
+After=ministudy-demo.socket
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=ministudy-demo
+StateDirectory=ministudy-demo
+StateDirectoryMode=0700
+LoadCredential=practice.md:/opt/ministudy-demo/practice.md
+WorkingDirectory=/opt/ministudy-demo
+ExecStart=/usr/bin/node --max-old-space-size=80 /opt/ministudy-demo/ops/demo.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/var/lib/minisat -/opt/minisat
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+MemoryMax=200M
+CPUQuota=45%
+TasksMax=40

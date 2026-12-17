@@ -1,0 +1,12 @@
+[Unit]
+Description=Mini Study demo socket
+
+[Socket]
+ListenStream=/run/ministudy-demo.sock
+SocketUser=root
+SocketGroup=www-data
+SocketMode=0660
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

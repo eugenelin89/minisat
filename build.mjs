@@ -8,6 +8,14 @@ for(const name of ['pdf.min.mjs','pdf.worker.min.mjs'])copyFileSync('node_module
 for(const name of ['LICENSE','standard_fonts','wasm'])cpSync('node_modules/pdfjs-dist/'+name,reader+name,{recursive:true})
 copyFileSync('index.html','dist/index.html')
 copyFileSync('ministudy.html','dist/ministudy.html')
+writeFileSync('dist/demo.html',readFileSync('ministudy.html','utf8')
+  .replaceAll('/ministudy/static/','/ministudy/demo/static/').replace('ministudy.js','demo.js')
+  .replace('Connect your app','Practice demo').replace('the reference practice server','the isolated practice demo'))
+writeFileSync('dist/demo.yaml',readFileSync('docs/openapi.yaml','utf8')
+  .replaceAll('Mini SAT','Mini Study').replaceAll('/minisat/','/ministudy/demo/'))
+await build({entryPoints:['app/demo.jsx'],bundle:true,jsx:'automatic',target:'es2022',
+  format:'esm',minify:true,legalComments:'eof',define:{'process.env.NODE_ENV':'"production"'},
+  outfile:'dist/static/demo.js'})
 writeFileSync('dist/ministudy.yaml',readFileSync('docs/openapi.yaml','utf8')
   .replaceAll('Mini SAT','Mini Study').replaceAll('/minisat/','/ministudy/'))
 await build({entryPoints:['app/ministudy.jsx'],bundle:true,jsx:'automatic',target:'es2022',

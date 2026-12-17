@@ -37,6 +37,10 @@ origin.txt
 !/ops/minisat.service
 !/ops/minisat.socket
 !/ops/nginx.conf.example
+!/ops/demo.mjs
+!/ops/ministudy-demo.service
+!/ops/ministudy-demo.socket
+!/ops/nginx-demo.conf.example
 
 # Keep local question banks out of the source repository.
 *.[mM][dD]

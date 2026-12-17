@@ -52,9 +52,9 @@ function checkFormat(q){
   if(!q.paper.markdown)fail(409,'Use the website for legacy PDF tests.')
 }
 
-export function createStudentApi({db,auth,bank,origin,publicApi,read,json,serve,reference=false}){
-  const base=reference?'/ministudy/api/v1':'/minisat/api/v1'
-  const spec=fileURLToPath(new URL(reference?'./dist/ministudy.yaml':'./docs/openapi.yaml',import.meta.url))
+export function createStudentApi({db,auth,bank,origin,publicApi,read,json,serve,reference=false,demo=false}){
+  const base=demo?'/ministudy/demo/api/v1':reference?'/ministudy/api/v1':'/minisat/api/v1'
+  const spec=fileURLToPath(new URL(demo?'./dist/demo.yaml':reference?'./dist/ministudy.yaml':'./docs/openapi.yaml',import.meta.url))
   // All paths resolve against the bearer account. There is no user ID parameter.
   const routes=[]
   function add(path,method,handler,{publicRoute=false,fields,query=[]}={}){
