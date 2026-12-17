@@ -1,6 +1,6 @@
 'use client'
 import {useState,useEffect,useRef,useMemo} from 'react'
-import {MountainSnow,BookOpen,Clock3,LayoutGrid,History,Files,Play,Bookmark,Check,Timer,LockKeyhole,ChevronLeft,ChevronRight,LogOut,ChartNoAxesColumn,UserRound,ShieldCheck,UploadCloud,RefreshCw} from 'lucide-react'
+import {MountainSnow,BookOpen,Clock3,LayoutGrid,History,Files,Play,Pause,Bookmark,Check,Timer,LockKeyhole,ChevronLeft,ChevronRight,LogOut,ChartNoAxesColumn,UserRound,ShieldCheck,UploadCloud,RefreshCw} from 'lucide-react'
 import Admin from './admin'
 import Account,{auth,takeLink,AccountSettings} from './account'
 import Paper,{createLibrary} from './paper'
@@ -11,7 +11,6 @@ const total=x=>score(x)+score(x,8)
 const time=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
 const stamp=n=>new Date(n).toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})
 const section=i=>i<8?'Reading and Writing':'Math'
-const timing=1800000
 const fields=x=>({answers:x.answers,flags:x.flags,i:x.i})
 const brand=<strong><span className="brand"><MountainSnow size={24}/></span>Mini SAT</strong>
 const footer=<footer>Independent SAT practice. SAT is a registered trademark of College Board. This site is not affiliated with or endorsed by College Board. Scores show practice accuracy only.</footer>
@@ -149,7 +148,8 @@ function Student({account,leave,lock,updateAccount}){
   const active=useRef(true),ending=useRef(false),conflict=useRef(false)
   const done=useMemo(()=>new Set(history.map(x=>x.day)),[history])
   const next=days?.findIndex((_,i)=>!done.has(i))??-1
-  const left=draft?Math.max(0,Math.ceil((draft.start+timing-now)/1000)):0
+  const paused=draft?.pausedAt!=null
+  const left=draft?Math.max(0,Math.ceil((draft.deadline-(draft.pausedAt??now))/1000)):0
   const index=draft?.i,question=draft&&days?.[draft.day][index]
   function go(s){P(s);C(false);F(false);window.scrollTo(0,0)}
   function open(x){R(x);I(0);go('Review')}
@@ -188,7 +188,7 @@ function Student({account,leave,lock,updateAccount}){
   },[reload])
   async function start(day){
     if(busy||conflict.current)return
-    if(draft){go('Session');return}
+    if(draft){if(paused)transition('resume');else go('Session');return}
     busySet(true);B('')
     try{
       const data=await api({action:'start',day})
@@ -201,37 +201,47 @@ function Student({account,leave,lock,updateAccount}){
       if(!active.current||conflict.current||state.id!==latest.current?.id)return
       if(action==='save'&&state!==latest.current)return
       try{
-        const data=await api({action,id:state.id,revision:rev.current,...fields(state)})
+        const data=await api({action,id:state.id,revision:rev.current,...(action==='resume'?{}:fields(state))})
         if(data.record){
           latest.current=null;D(null);H(old=>[data.record,...old.filter(x=>x.id!==data.record.id)])
           savingSet('');B('');open(data.record)
+        }else if(data.draft){
+          latest.current=data.draft;rev.current=data.draft.revision;D(data.draft)
+          B('');savingSet('Saved')
+          if(action==='resume'||page==='Session')go('Session')
         }else{
           rev.current=data.revision
           if(state===latest.current){savingSet('Saved');B('')}
         }
       }catch{
         if(conflict.current){B('Your session changed in another tab or device. Reload your plan before continuing.');savingSet('')}
-        else {savingSet('Not saved');B('Your latest changes haven’t synced. Check your connection and retry.')}
-      }finally{if(action==='finish'){ending.current=false;busySet(false)}}
+        else if(action==='pause'||action==='resume'){
+          conflict.current=true
+          savingSet('')
+          B('Couldn’t confirm the timer change. Reconnect and reload your plan to check the timer.')
+        }else {savingSet('Not saved');B('Your latest changes haven’t synced. Check your connection and retry.')}
+      }
     })
     return queue.current
   }
   function edit(changes){
-    if(!latest.current||conflict.current||ending.current||Date.now()+delta.current>=latest.current.start+timing)return
+    if(!latest.current||latest.current.pausedAt!=null||conflict.current||ending.current||Date.now()+delta.current>=latest.current.deadline)return
     const updated={...latest.current,...changes}
     latest.current=updated;D(updated);savingSet('Saving…');store('save',updated)
   }
-  function finish(){
-    if(!latest.current||ending.current||conflict.current)return
+  function transition(action){
+    if(!latest.current||ending.current||conflict.current||paused!==(action==='resume'))return
     ending.current=true;busySet(true);C(false)
-    store('finish',latest.current).finally(()=>{ending.current=false;busySet(false)})
+    if(action==='pause')savingSet('Pausing…')
+    store(action,latest.current).finally(()=>{ending.current=false;busySet(false)})
   }
+  function finish(){transition('finish')}
   function retry(){
     if(!latest.current||conflict.current)return refresh()
     if(!left)return finish()
     savingSet('Saving…');store('save',latest.current)
   }
-  useEffect(()=>{if(draft&&now&&!left&&!ending.current&&!notice)finish()},[!!draft,left,notice])
+  useEffect(()=>{if(draft&&!paused&&now&&!left&&!ending.current&&!notice)finish()},[!!draft,paused,left,notice])
   function answer(a){edit({answers:draft.answers.map((v,i)=>i===index?a:v)})}
   function jump(i){C(false);edit({i});window.scrollTo(0,0)}
   const buttons=['Practice','Question bank','History',...(account.admin?['Admin']:[])]
@@ -240,6 +250,7 @@ function Student({account,leave,lock,updateAccount}){
   const completed=history.length
   const accuracy=completed?Math.round(history.reduce((s,x)=>s+total(x),0)*100/(completed*16))+'%':'—'
   const disabled=busy||conflict.current
+  const pauseButton=<button className="startlink pause" disabled={disabled||!left} onClick={()=>transition('pause')}><Pause/>Pause</button>
   const head=<header><div>{brand}
     {page!=='Session'&&<nav>{buttons.map((s,i)=><button key={s} aria-current={s===page?'page':undefined} className={s===page?'active':''} onClick={()=>go(s)}>{[<LayoutGrid key="p"/>,<Files key="f"/>,<History key="h"/>,<ShieldCheck key="a"/>][i]}{s}</button>)}</nav>}
     <div className="profile"><AccountSettings account={account} lock={lock} updateAccount={updateAccount}/>
@@ -260,26 +271,40 @@ function Student({account,leave,lock,updateAccount}){
     </>:page==='Practice'?<>
       <div className="row"><h1>Welcome{completed||draft?' back':''}, {name}</h1><span className="date"><LockKeyhole/>{account.admin?"Administrator":"Personal practice plan"}</span></div>
       <section className="hero"><div className="scene"/><div className="front">
-        <small>{draft?'IN PROGRESS':next>=0?'TODAY’S PRACTICE':'PLAN COMPLETE'}</small>
+        <small>{paused?'PAUSED':draft?'IN PROGRESS':next>=0?'TODAY’S PRACTICE':'PLAN COMPLETE'}</small>
         <h2>{draft||next>=0?'Mini SAT '+seq(draft?.day??next):days.length===1?'Test complete':'All '+days.length+' complete'}</h2>
         {draft?<div className="meta"><span><Clock3/>{time(left)} left</span><span>{draft.answers.filter(Boolean).length} of 16 answered</span></div>:details}
-        <button className="primary" disabled={disabled} onClick={()=>draft?start(draft.day):next>=0?start(next):go('History')}>{draft||next>=0?<Play/>:<History/>}{draft?'Resume session':next>=0?'Start session':'Review scores'}</button>
+        <div className="practice-actions">
+          <button className="primary" disabled={disabled} onClick={()=>draft?start(draft.day):next>=0?start(next):go('History')}>{draft||next>=0?<Play/>:<History/>}{draft?'Resume session':next>=0?'Start session':'Review scores'}</button>
+          {draft&&!paused&&pauseButton}
+        </div>
       </div></section>
       <div className="stats">{[['Tests completed',done.size+' / '+days.length,<Check key="a"/>],['Average accuracy',accuracy,<History key="b"/>],['Hard questions',bank.rw+bank.math,<Files key="c"/>]].map(([label,value,icon])=><section key={label}><span className="icon">{icon}</span><div>{label}<b>{value}</b></div></section>)}</div>
       <div className="row"><h3>Practice plan</h3><span className="date">SAT · Hard only</span></div>
       <div className="grid">{days.map((list,i)=>{
         const last=history.find(x=>x.day===i),inProgress=draft?.day===i
         return <button key={i} className={inProgress||!draft&&next===i?'current':last?'done':''} disabled={disabled||!!draft&&!inProgress&&!last} onClick={()=>inProgress?start(i):last?open(last):start(i)}><b>{seq(i)}</b><span>{inProgress?'Resume':last?total(last)+'/16':'Ready'}</span></button>})}</div>
-      <p className="note">The admin can see your username, progress and scores. Other students cannot see your records. The timer keeps running if you leave a session. Answers save to your account as you work. Unanswered questions count as incorrect. Have scratch paper and a calculator ready.</p>
+      <p className="note">The admin can see your username, progress and scores. Other students cannot see your records. Choose Pause before leaving to stop the timer. Otherwise it keeps running. Answers save to your account as you work. Unanswered questions count as incorrect. Have scratch paper and a calculator ready.</p>
+    </>:page==='Session'&&paused?<>
+      <section className="paused-session" aria-labelledby="paused-title">
+        <small>MINI SAT {seq(draft.day)} · QUESTION {index+1} OF 16</small>
+        <h1 id="paused-title">Timer paused</h1>
+        <strong><Timer/>{time(left)} left</strong>
+        <p>Your answers are saved. You can close this page and resume later.</p>
+        <button autoFocus className="primary" disabled={disabled} onClick={()=>transition('resume')}><Play/>{busy?'Resuming…':'Resume session'}</button>
+        <button disabled={disabled} onClick={()=>go('Practice')}>Exit to plan</button>
+      </section>
     </>:page==='Session'&&draft?<>
-      <div className="row"><b>Mini SAT {seq(draft.day)}</b><strong className={left<180?'red':''}><Timer/>{time(left)}</strong><span className="saving">{saving}</span><button onClick={()=>go('Practice')}>Exit to plan</button></div>
+      <div className="row session-bar"><b>Mini SAT {seq(draft.day)}</b>
+        <div className="session-clock"><strong className={left<180?'red':''}><Timer/>{time(left)}</strong>{pauseButton}</div>
+        <span className="saving" role="status">{saving}</span><button disabled={disabled} onClick={()=>go('Practice')}>Exit to plan</button></div>
       <div className="jump">{days[draft.day].map((q,j)=><button key={q.id} aria-label={'Question '+(j+1)+(draft.flags[j]?', marked':'')} aria-current={index===j?'step':undefined} className={(index===j?'selected':draft.answers[j]?'done':'')+(draft.flags[j]?' flagged':'')} onClick={()=>jump(j)}>{j+1}</button>)}</div>
       <div className="workspace"><Paper key={question.id} label={section(index)+' question '+(index+1)} part={question.paper} library={library}/>
         <section className="side"><small>{section(index).toUpperCase()} · HARD</small><h3>Question {index+1} of 16</h3>
         <button aria-pressed={draft.flags[index]} onClick={()=>edit({flags:draft.flags.map((v,i)=>i===index?!v:v)})}><Bookmark fill={draft.flags[index]?'currentColor':'none'}/>{draft.flags[index]?'Marked':'Mark for review'}</button>
         {!question.numeric?<div className="letters">{['A','B','C','D'].map(a=><button key={a} aria-pressed={a===draft.answers[index]} className={a===draft.answers[index]?'selected':''} onClick={()=>answer(a)}>{a}</button>)}</div>:<label>Enter a number or fraction<input type="text" autoComplete="off" maxLength={30} value={draft.answers[index]} onChange={e=>answer(e.target.value.replace(/−/g,'-').replace(/[^0-9+./-]/g,''))}/></label>}
         <div className="row"><button disabled={!index} onClick={()=>jump(index-1)}><ChevronLeft/>Back</button>{index<15&&<button className="primary" onClick={()=>jump(index+1)}>Next<ChevronRight/></button>}</div>
-        <button className="submit" disabled={disabled} onClick={()=>C(true)}>{busy?'Submitting…':'Submit session'}</button></section>
+        <button className="submit" disabled={disabled} onClick={()=>C(true)}>{busy&&saving!=='Pausing…'?'Submitting…':'Submit session'}</button></section>
       </div>
       {confirm&&<div className="overlay" role="dialog" aria-modal="true" aria-labelledby="submit-title"><section><h3 id="submit-title">Submit Mini SAT {seq(draft.day)}?</h3><p>{draft.answers.filter(Boolean).length} of 16 answered · {draft.flags.filter(Boolean).length} marked</p><div className="row"><button autoFocus onClick={()=>C(false)}>Keep working</button><button className="primary" onClick={finish}>Submit &amp; score</button></div></section></div>}
     </>:page==='History'?<>
@@ -288,7 +313,7 @@ function Student({account,leave,lock,updateAccount}){
       {history.map(x=><button className="record" key={x.id} onClick={()=>open(x)}><b>Mini SAT {seq(x.day)}</b><span>{stamp(x.end)}</span><span>R&amp;W {score(x)}/8 · Math {score(x,8)}/8</span><b>{total(x)}/16 · {Math.round(total(x)*6.25)}%</b>Review</button>)}
     </>:page==='Review'&&review?<>
       <div className="row"><h1>Mini SAT {seq(review.day)} results</h1><button onClick={()=>go('History')}>All attempts</button></div>
-      <section className="result"><h2>{total(review)}/16 · {Math.round(total(review)*6.25)}%</h2><p>Reading and Writing {score(review)}/8 · Math {score(review,8)}/8 · {time(Math.floor((review.end-review.start)/1000))} used</p>{stamp(review.end)}{!draft&&<button className="primary" disabled={disabled} onClick={()=>start(review.day)}>Retake session</button>}</section>
+      <section className="result"><h2>{total(review)}/16 · {Math.round(total(review)*6.25)}%</h2><p>Reading and Writing {score(review)}/8 · Math {score(review,8)}/8 · {time(Math.floor((review.end-review.start-review.pausedMs)/1000))} used</p>{stamp(review.end)}{!draft&&<button className="primary" disabled={disabled} onClick={()=>start(review.day)}>Retake session</button>}</section>
       <div className="row"><h3>Answer review</h3>{total(review)<16&&<button onClick={()=>{if(!missed)I(review.results.findIndex(z=>!z.ok));F(!missed)}}>{missed?'Show all':'Missed only'}</button>}</div>
       <div className="jump">{review.results.map((z,i)=>missed&&z.ok?null:<button key={z.id} className={i===current?'selected':z.ok?'done':'wrong'} onClick={()=>I(i)}>{i+1}</button>)}</div>
       <div className="workspace"><Paper key={r.id} part={r.solution} attempt={review.id} label={'Explanation for question '+(current+1)} library={library}/>

@@ -4,6 +4,8 @@
 
 Host a shared bank of SAT Hard practice questions for your students. Each 30-minute test has eight Reading and Writing questions and eight Math questions. Students can resume a timed test, review explanations after submission, and see their own history. The administrator can publish questions and see usernames, progress and scores.
 
+**Taking a break?** Choose **Pause** next to the timer or on the practice plan. Wait for confirmation before leaving. The test hides its questions and saves your answers, flags, current question and remaining time. Choose **Resume session** on any device to continue. Closing the page without pausing leaves the timer running. Only working time counts toward the 30 minutes.
+
 **A new installation starts empty.** Bring your own Markdown files. This repository contains no question bank, answer files, student records, passwords or PDFs. Only upload material you have permission to share with every student who can register. Anyone who can reach the site can create a student account.
 
 **Starting with a downloaded PDF?** See [Convert a PDF to Mini SAT Markdown](docs/markdown-import.md) for a step-by-step walkthrough, a [batch conversion prompt](docs/markdown-import.md#convert-a-batch-with-a-pdf-assistant) and a [check against the PDF answer key](docs/markdown-import.md#check-a-batch-locally).

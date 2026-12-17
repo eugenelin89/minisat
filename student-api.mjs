@@ -35,7 +35,8 @@ function score(record){
 }
 function summary(record){
   return {id:record.id,testId:record.day+1,status:record.results?'submitted':'in_progress',
-    startedAt:record.start,deadline:record.start+duration,submittedAt:record.end??null,score:score(record)}
+    startedAt:record.start,deadline:record.deadline,pausedAt:record.pausedAt,
+    submittedAt:record.end??null,score:score(record)}
 }
 function detail(record,catalog,serverTime){
   const data={...summary(record),serverTime,revision:record.revision,
@@ -140,6 +141,12 @@ export function createStudentApi({db,auth,bank,origin,read,json,serve}){
     const now=expireDraft(db,user.id)
     send(detail(getAttempt(db,user.id,catalog,id),catalog,now))
   })
+  add(attempt+'/timer','PUT',({send,body,user,catalog},id)=>{
+    const {paused,revision}=body
+    if(typeof paused!=='boolean'||!Number.isSafeInteger(revision)||revision<0)fail(400,'Invalid timer state or revision.')
+    const {record,draft,now}=practice(db,user.id,catalog,{id,revision,action:paused?'pause':'resume'})
+    send(detail(record??draft,catalog,now))
+  },{fields:['revision','paused']})
   for(const [resource,action] of [['draft','save'],['submission','finish']]){
     add(attempt+'/'+resource,'PUT',({send,body,user,catalog},id)=>{
       const {answers,flags,revision,index}=body

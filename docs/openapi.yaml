@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: Mini SAT student API
-  version: 1.0.0
+  version: 1.1.0
   description: Student accounts and timed practice. Times are Unix milliseconds. Test IDs start at 1
     and answer indices start at 0. Send matching confirmPassword for new passwords. Use the latest
-    revision for draft and submission writes. All credential responses are private.
+    revision for draft, timer and submission writes. All credential responses are private.
 servers:
   - url: https://asymmetri.co/minisat/api/v1
     description: Reference implementation
@@ -438,6 +438,45 @@ paths:
                 $ref: "#/components/schemas/Attempt"
         default:
           $ref: "#/components/responses/Error"
+  /attempts/{attemptId}/timer:
+    put:
+      tags: [Practice]
+      operationId: setAttemptTimer
+      summary: Pause or resume a saved attempt
+      description: |
+        Save pending edits first. A paused attempt remains in_progress. Display deadline minus
+        pausedAt while paused and count down from deadline minus serverTime when running.
+        Resuming extends the deadline by the break duration. Stale revisions and attempts to
+        edit or submit while paused return 409. A late pause returns the submitted result.
+      parameters:
+        - in: path
+          name: attemptId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, paused]
+              additionalProperties: false
+              properties:
+                revision:
+                  type: integer
+                  minimum: 0
+                paused:
+                  type: boolean
+      responses:
+        "200":
+          description: Current attempt with the authoritative timer and revision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attempt"
+        default:
+          $ref: "#/components/responses/Error"
   /attempts/{attemptId}/submission:
     put:
       tags:
@@ -846,6 +885,7 @@ components:
                   - status
                   - startedAt
                   - deadline
+                  - pausedAt
                   - submittedAt
                   - score
                 properties:
@@ -863,6 +903,11 @@ components:
                     type: integer
                     minimum: 0
                     format: int64
+                  pausedAt:
+                    type: integer
+                    format: int64
+                    nullable: true
+                    description: Server time when paused, or null when running or submitted.
                   deadline:
                     type: integer
                     minimum: 0
@@ -1076,6 +1121,7 @@ components:
         - status
         - startedAt
         - deadline
+        - pausedAt
         - submittedAt
         - score
       properties:
@@ -1093,6 +1139,11 @@ components:
           type: integer
           minimum: 0
           format: int64
+        pausedAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: Server time when paused, or null when running or submitted.
         deadline:
           type: integer
           minimum: 0
@@ -1131,6 +1182,7 @@ components:
         - status
         - startedAt
         - deadline
+        - pausedAt
         - submittedAt
         - score
         - revision
@@ -1153,6 +1205,11 @@ components:
           type: integer
           minimum: 0
           format: int64
+        pausedAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: Server time when paused, or null when running or submitted.
         deadline:
           type: integer
           minimum: 0
@@ -1242,6 +1299,7 @@ components:
         - status
         - startedAt
         - deadline
+        - pausedAt
         - submittedAt
         - score
         - revision
@@ -1262,6 +1320,11 @@ components:
           type: integer
           minimum: 0
           format: int64
+        pausedAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: Server time when paused, or null when running or submitted.
         deadline:
           type: integer
           minimum: 0

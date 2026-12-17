@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { createService } from '../server.mjs'
+import { openDatabase } from '../database.mjs'
+import { DatabaseSync } from 'node:sqlite'
 import { seedCatalog } from './synthetic.mjs'
 
 const origin = 'http://localhost'
@@ -422,6 +424,88 @@ test('v1 and web share practice state, conflicts, grades, private explanations a
   assert.equal(progress.submittedAttempts,2)
   assert.equal(progress.nextTestId,2)
   assert.equal((await mobile('GET','/attempts?status=submitted&limit=1',student)).total,2)
+})
+
+test('existing timers gain pause support without changing old results or active drafts', t=>{
+  const dir=mkdtempSync(join(tmpdir(),'minisat-upgrade-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const old=new DatabaseSync(join(dir,'minisat.sqlite'))
+  old.exec(`CREATE TABLE practice_sessions(id TEXT PRIMARY KEY,student TEXT,day INTEGER,
+    started INTEGER,ended INTEGER,revision INTEGER,response TEXT);
+    INSERT INTO practice_sessions VALUES ('first','a',0,100,200,3,'{}'),('second','a',1,500,NULL,2,'{}')`)
+  old.close()
+  for(let i=0;i<2;i++){
+    const db=openDatabase(dir)
+    const rows=db.prepare('SELECT * FROM practice_sessions ORDER BY started').all()
+    assert.deepEqual(rows.map(r=>[r.started,r.ended,r.revision,r.paused_at,r.paused_ms]),
+      [[100,200,3,null,0],[500,null,2,null,0]])
+    db.close()
+  }
+})
+
+test('pauses freeze the server timer across devices, protect drafts and preserve the exact time budget',async t=>{
+  const {mobile,auth,api,seed,denied}=await fixture(t)
+  const owner=await auth('qaowner',key(),'activate',seed('owner',1))
+  const items=Array.from({length:16},(_,i)=>({part:i<8?'rw':'math',prompt:'Example '+i,key:'A',explanation:'Explanation '+i}))
+  await api('/markdown',owner,{items})
+  const body=signup('breaks')
+  const student=await mobile('POST','/accounts',{},body,201)
+  const web=await auth(body.username,body.password,'login')
+  const other=await registration(mobile,'other')
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {draft}=await api('',web,{action:'start',day:0})
+  const path='/attempts/'+draft.id
+  const timer=path+'/timer'
+  now+=90000
+  draft.answers[3]='A';draft.flags[3]=true
+  const paused=(await api('',web,{...draft,action:'pause',i:3,pausedAt:1,deadline:1})).draft
+  assert.equal(paused.pausedAt,now)
+  assert.equal(paused.deadline-now,1710000)
+  now+=3600000
+  assert.deepEqual((await api('',web)).draft,paused)
+  const active=(await api('/admin',owner)).rows.find(r=>r.name==='breaks')
+  assert.equal(active.active.paused,true)
+  assert.equal(active.scores.length,0)
+  const held=await mobile('GET',path,student)
+  assert.equal(held.pausedAt,paused.pausedAt)
+  assert.equal(held.index,3)
+  assert.equal(held.flags[3],true)
+  assert.equal(held.answers[3],'A')
+  assert.equal((await mobile('GET','/attempts?status=in_progress',student)).attempts[0].pausedAt,held.pausedAt)
+  await denied('',web,{...paused,action:'save'})
+  await mobile('PUT',path+'/submission',student,draftBody(held),409)
+  await mobile('POST','/attempts',student,{testId:1},409)
+  const resume={paused:false,revision:held.revision}
+  await mobile('PUT',timer,other,resume,404)
+  await mobile('PUT',timer,student,{...resume,paused:0},400)
+  await mobile('PUT',timer,student,{...resume,deadline:now+99999},400)
+  await mobile('PUT',timer,student,{...resume,revision:0},409)
+  const resumed=await mobile('PUT',timer,student,resume)
+  assert.equal(resumed.pausedAt,null)
+  assert.equal(resumed.deadline-now,1710000)
+  assert.equal(resumed.startedAt,draft.start)
+  now+=10000
+  const again=await mobile('PUT',timer,student,{paused:true,revision:resumed.revision})
+  now+=123456
+  const frozen=await mobile('PUT',timer,student,{paused:true,revision:again.revision})
+  assert.equal(frozen.pausedAt,again.pausedAt)
+  assert.equal(frozen.revision,again.revision)
+  const final=(await api('',web,{action:'resume',id:draft.id,revision:frozen.revision})).draft
+  assert.equal(final.pausedMs,3723456)
+  assert.equal(final.deadline-now,1700000)
+  now=final.deadline-1
+  assert.equal((await api('',web)).draft.id,draft.id)
+  now++
+  const late=await mobile('PUT',timer,student,{paused:true,revision:final.revision})
+  assert.equal(late.status,'submitted')
+  assert.equal(late.submittedAt,final.deadline)
+  assert.equal(late.score.total,1)
+  const {history}=await api('',web)
+  assert.equal(history[0].end-history[0].start-history[0].pausedMs,1800000)
+  const retake=await mobile('POST','/attempts',student,{testId:1},201)
+  assert.equal(retake.deadline-now,1800000)
+  assert.equal(retake.pausedAt,null)
 })
 
 test('confirmation, username and recovery code changes work across clients and preserve attempts',async t=>{

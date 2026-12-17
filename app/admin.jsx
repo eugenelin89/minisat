@@ -60,7 +60,7 @@ function Roster({request}){
           <div><em>Average </em><b>{avg(p.scores)}</b></div><ChevronDown/>
         </summary>
         <div className="breakdown">
-          {p.active&&<b>{test(p.active.day)} in progress · {p.active.answered} of 16 answered</b>}
+          {p.active&&<b>{test(p.active.day)} {p.active.paused?'paused':'in progress'} · {p.active.answered} of 16 answered</b>}
           {!p.scores.length&&<div className="quiet">No submitted tests</div>}
           {p.scores.map((s,i)=><div key={i} className="row"><div><b>{test(s.day)}</b><div className="quiet">{stamp(s.end)}</div></div>
             <span>R&amp;W {s.rw}/8</span><span>Math {s.math}/8</span><b>{total(s)}/16 · {avg([s])}</b></div>)}

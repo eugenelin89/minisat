@@ -31,6 +31,12 @@ export function openDatabase(dataDir){
     CREATE INDEX IF NOT EXISTS student_history ON practice_sessions(student,started);
     CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, data TEXT NOT NULL);
   `)
+  // Upgrade existing attempts in place. Old scores and running timers start with no breaks.
+  atomic(db,()=>{
+    const columns=db.prepare('PRAGMA table_info(practice_sessions)').all().map(c=>c.name)
+    if(!columns.includes('paused_at'))db.exec('ALTER TABLE practice_sessions ADD COLUMN paused_at INTEGER')
+    if(!columns.includes('paused_ms'))db.exec('ALTER TABLE practice_sessions ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0')
+  })
   return db
 }
 export function atomic(db,work){

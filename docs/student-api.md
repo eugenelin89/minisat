@@ -87,7 +87,7 @@ Question IDs are opaque internal references. Show the question's position to stu
 ## Timed practice and review
 
 1. `POST /attempts` with `{"testId":1}` starts a test or retake and returns 201 with the new attempt. Test IDs start at **1**. Check `GET /me` after a lost response before starting again. Only one attempt may be open per account.
-2. `GET /attempts/{attemptId}` resumes the saved attempt. Use its ordered `questions` to fetch prompts. Previewing a prompt never starts the timer. Eight Reading and Writing questions precede eight Math questions.
+2. `GET /attempts/{attemptId}` reads the saved attempt without changing its timer. Use its ordered `questions` to fetch prompts. Previewing a prompt never starts the timer. Eight Reading and Writing questions precede eight Math questions.
 3. `PUT /attempts/{attemptId}/draft` saves the complete state below. Serialize writes, use the latest server `revision` and replace your local revision after each successful write. `index` runs from **0 to 15**. An empty string means unanswered. Flags mark items for review. Numeric answers are strings, including fractions.
 4. `PUT /attempts/{attemptId}/submission` uses the same body with the latest revision. A repeated submission returns the existing immutable result. Check `status` after **every** save. A late save returns the submitted result and ignores late answers.
 5. `GET /attempts?status=submitted&limit=20&offset=0` lists history newest first. Omit `status` for all attempts or use `in_progress` to find a draft. Load a completed attempt by ID to see its results. Start another attempt with the same test ID to retake it.
@@ -103,7 +103,14 @@ Example draft or submission body for a test whose ninth question accepts a numbe
 }
 ```
 
-**Timer.** Use `deadline - serverTime` in milliseconds at receipt and advance a local countdown using elapsed time. The server enforces 30 minutes even while the app is in the background. Save changes promptly. When reconnecting or returning from the background, reload the attempt. At expiry the server scores the last state it received on time.
+### Pause and resume
+
+Save any outstanding answers first. Send `PUT /attempts/{attemptId}/timer` with `{"revision":3,"paused":true}` to pause. Use the returned revision and `"paused":false` to resume. The response is the full attempt. Wait for confirmation before displaying the new timer state.
+
+- A paused attempt remains `in_progress` with a non-null `pausedAt`. Freeze the clock at `deadline - pausedAt` milliseconds. Hide the questions and disable edits and submission until resumed. Draft and submission writes while paused return 409.
+- A running attempt has `pausedAt: null`. Count down from `deadline - serverTime`. Resuming moves the deadline forward by the length of the break. Use the new deadline even after multiple breaks. Working time on a submitted attempt is `durationSeconds * 1000 - (deadline - submittedAt)`.
+- Only an explicit pause stops the clock. Backgrounding the app or signing out leaves a running timer running. Reload the attempt after reconnecting, returning to the foreground, a lost response or a 409. A repeated request with the current revision and the same state leaves the timer unchanged.
+- At expiry the server scores the last draft it received on time. A late pause returns the submitted result. A completed attempt cannot be reopened.
 
 **Results.** A submitted attempt has `score` with `rw` and `math` each out of 8, `total` out of 16 and `accuracy` as a rounded percentage. Each ordered result has `questionId`, `answer`, `flagged`, `correct` and `acceptedAnswers`. Filter on `correct == false` for missed items. Only the owner can read `GET /attempts/{attemptId}/explanations/{questionId}` for an item in that submitted attempt. It returns the Markdown prompt and explanation.
 
